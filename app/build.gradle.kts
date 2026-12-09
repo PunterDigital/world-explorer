@@ -17,8 +17,8 @@ android {
         applicationId = "co.shaypunter.worldexplorer"
         minSdk = 24
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.7.0"
+        versionCode = 12
+        versionName = "0.7.1"
 
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
