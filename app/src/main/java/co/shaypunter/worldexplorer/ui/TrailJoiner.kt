@@ -12,8 +12,9 @@ import kotlin.math.floor
  *
  * Two points recorded one after the other are joined when they're close in
  * time ([GapFiller.MAX_TIME_MS]) and distance ([MAX_JOIN_M]). Joined points
- * more than [STEP_M] apart get extra points in between, so the trail holds
- * together when it's drawn as dots.
+ * more than [STEP_M] apart get filler points in between, so the trail holds
+ * together when it's drawn as dots. Close up it's drawn as strokes from one
+ * recorded point to the one before it, and the fillers aren't used.
  *
  * Pure Kotlin (JVM-tested).
  */
@@ -30,17 +31,19 @@ object TrailJoiner {
      */
     const val MAX_JOIN_M = 500.0
 
-    /** Most distance between joined points: half the 200 m radius. */
+    /** Most distance between a joined trail's dots: half the 200 m radius. */
     const val STEP_M = 100.0
 
-    /** Points in recording order, in Web Mercator (0..1), with the way back to the previous one. */
+    /** Points in recording order, in Web Mercator (0..1), fillers included. */
     class Trail(
         val x: DoubleArray,
         val y: DoubleArray,
         val radiusMeters: FloatArray,
-        /** Offset to the previous joined point, the short way round, or NaN. */
+        /** Offset to the previous recorded point, the short way round, or NaN when not joined. */
         val linkDx: DoubleArray,
-        val linkDy: DoubleArray
+        val linkDy: DoubleArray,
+        /** True for the points in between that nobody recorded. They have no link. */
+        val filler: BooleanArray
     ) {
         val size: Int get() = x.size
     }
@@ -60,6 +63,7 @@ object TrailJoiner {
         val radius = FloatArray(total)
         val linkDx = DoubleArray(total)
         val linkDy = DoubleArray(total)
+        val filler = BooleanArray(total)
         var at = 0
         for (i in points.indices) {
             val p = points[i]
@@ -85,12 +89,13 @@ object TrailJoiner {
                 x[at] = sx - floor(sx)
                 y[at] = py + dy * left
                 radius[at] = p.radiusMeters
-                linkDx[at] = dx / steps[i]
-                linkDy[at] = dy / steps[i]
+                filler[at] = s < steps[i]
+                linkDx[at] = if (filler[at]) Double.NaN else dx
+                linkDy[at] = if (filler[at]) Double.NaN else dy
                 at++
             }
         }
-        return Trail(x, y, radius, linkDx, linkDy)
+        return Trail(x, y, radius, linkDx, linkDy, filler)
     }
 
     /** Steps from [a] to [b], or 0 when they aren't the same trail. */

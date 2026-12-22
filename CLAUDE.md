@@ -189,10 +189,11 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   small "recent" index, everything is re-sorted once it passes 256). A frame
   looks up the few quadtree cells around the view with binary searches and
   allocates nothing: round-ended strokes between neighbouring points go out in
-  one `drawLines`. Below `DOT_RADIUS_PX` (12 px) it draws one round
+  one `drawLines`. Below `DOT_RADIUS_PX` (32 px) it draws one round
   dot per pixel-sized cell in a single `drawPoints`.
   Trails are joined for drawing only (`ui/TrailJoiner`, #6140): consecutive
-  points up to 5 min and 500 m apart. A longer step isn't joined, because it
+  points up to 5 min and 500 m apart. Filler points every 100 m close up the dots;
+  the strokes skip them. A longer step isn't joined, because it
   means the points between were deduped on an already explored road, and a
   straight line would cut the corner.
   Metres per pixel come from `projection.worldMapSize`, never from the zoom

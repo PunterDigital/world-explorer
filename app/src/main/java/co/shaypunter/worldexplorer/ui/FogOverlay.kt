@@ -161,6 +161,8 @@ class FogOverlay : Overlay() {
         cellLevel: Int, dotLevel: Int, asDots: Boolean
     ) {
         index.forEachIn(x0, x1, y0, y1, cellLevel, dotLevel) { i ->
+            // Strokes already cover the way between recorded points.
+            if (!asDots && index.filler[i]) return@forEachIn
             val sx = (offsetX + floor((index.x[i] + copy) * worldPx)).toFloat()
             val sy = (offsetY + floor(index.y[i] * worldPx)).toFloat()
             val radiusPx = max(index.radiusMeters[i] / metersPerPixel, 1f)
@@ -218,9 +220,10 @@ class FogOverlay : Overlay() {
         /**
          * Below this radius the ribbon is drawn as round dots, one per
          * pixel-sized cell: with points at most half a radius apart, the
-         * edge between two of them dips less than half a pixel.
+         * edge between two of them dips at most a pixel. Dots are cheap by
+         * the thousand; strokes are for close up, where few are in view.
          */
-        const val DOT_RADIUS_PX = 12f
+        const val DOT_RADIUS_PX = 32f
 
         /** Web Mercator's equator (WGS 84 radius 6 378 137 m). */
         private const val EARTH_CIRCUMFERENCE_M = 40_075_016.686

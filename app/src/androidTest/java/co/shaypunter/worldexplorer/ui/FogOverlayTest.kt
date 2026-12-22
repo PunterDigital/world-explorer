@@ -86,7 +86,8 @@ class FogOverlayTest {
     @Test
     fun aCircleIsAsBigOnTheMapAsOnTheGround() {
         val fog = FogOverlay().apply { setPoints(listOf(point(1, 0.0, 0.0, 0L))) }
-        for (zoom in listOf(17.0, 15.0, 12.0)) {
+        // A 200 m circle is wider than the screen from zoom 16.
+        for (zoom in listOf(15.0, 14.0, 12.0)) {
             val bitmap = render(fog, zoom)
             val inside = pixelOf(RADIUS_M - 200 * 0.05, 0.0)
             val outside = pixelOf(RADIUS_M + 200 * 0.05 + 2 * metresPerPixel(), 0.0)
@@ -119,7 +120,8 @@ class FogOverlayTest {
                     east += 10.0
                 }
             }
-            assertTrue("zoom $zoom: nothing on screen", checked > 100)
+            // Zoom 17 shows about 300 m: 30 places on each line.
+            assertTrue("zoom $zoom: only $checked places on screen", checked > 60)
         }
     }
 
@@ -144,11 +146,12 @@ class FogOverlayTest {
         for (zoom in ZOOMS) {
             val old = time(legacy, zoom)
             val new = time(fog, zoom)
-            Log.i(TAG, "zoom $zoom, 10k points: record ${ms(old.recordNs)} -> ${ms(new.recordNs)} ms/frame, " +
+            report("zoom $zoom, 10k points: record ${ms(old.recordNs)} -> ${ms(new.recordNs)} ms/frame, " +
                 "software raster ${ms(old.rasterNs)} -> ${ms(new.rasterNs)} ms/frame, " +
                 "allocations ${old.allocations} -> ${new.allocations} per frame")
             assertEquals("zoom $zoom: allocations per frame", 0L, new.allocations)
-            assertTrue("zoom $zoom: no faster to record", new.recordNs < old.recordNs)
+            assertTrue("zoom $zoom: no faster to record, ${ms(new.recordNs)} ms against ${ms(old.recordNs)} ms",
+                new.recordNs < old.recordNs)
         }
     }
 
@@ -261,7 +264,15 @@ class FogOverlayTest {
         }.onFailure { Log.w(TAG, "couldn't save $name", it) }
     }
 
-    private fun ms(ns: Long) = "%.2f".format(ns / 1e6)
+    /** To logcat, and to a file next to the pictures. */
+    private fun report(line: String) {
+        Log.i(TAG, line)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        runCatching { File(dir, "fog-timings.txt").appendText(line + "\n") }
+            .onFailure { Log.w(TAG, "couldn't save the timings", it) }
+    }
+
+    private fun ms(ns: Long) = "%.3f".format(ns / 1e6)
 
     /** A wandering walk around London, ~50-150 m between points. */
     private fun trail(n: Int): List<ExploredPoint> {
@@ -287,7 +298,8 @@ class FogOverlayTest {
         const val CENTER_LAT = 51.5007
         const val CENTER_LON = -0.1246
         val ZOOMS = listOf(16.0, 12.0, 5.0)
-        const val WARM_UP = 5
+        /** Enough frames for ART to compile both overlays, so neither is timed interpreted. */
+        const val WARM_UP = 40
         const val FRAMES = 25
         const val TOLERANCE = 48
         const val RADIUS_M = 200.0

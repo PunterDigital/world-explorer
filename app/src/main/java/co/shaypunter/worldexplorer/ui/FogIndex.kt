@@ -17,8 +17,9 @@ import kotlin.math.sin
  * to the next: one dot per cell instead of one circle per point.
  *
  * Neighbouring points of a trip are joined up ([TrailJoiner], #6140): long
- * steps get extra points in between, and each point knows the way back to the
- * one before it ([linkDx], [linkDy]), so the overlay can draw a smooth ribbon.
+ * steps get [filler] points in between for drawing dots, and each recorded
+ * point knows the way back to the one before it ([linkDx], [linkDy]) for
+ * drawing strokes.
  *
  * Immutable and pure Kotlin (JVM-tested): built off the main thread by
  * [FogIndexBuilder], read by [FogOverlay] on the main thread.
@@ -30,11 +31,13 @@ class FogIndex private constructor(
     val y: DoubleArray,
     val radiusMeters: FloatArray,
     /**
-     * Mercator offset from each point back to the previous one of its trip
+     * Mercator offset from each point back to the recorded one before it
      * (it may point across the antimeridian), or NaN when it isn't joined.
      */
     val linkDx: DoubleArray,
     val linkDy: DoubleArray,
+    /** Points nobody recorded, only there to close up a row of dots. */
+    val filler: BooleanArray,
     /** The longest link in Mercator units, to pad the view by when drawing links. */
     val maxLink: Double,
     /** The largest radius, to pad the view by when looking points up. */
@@ -122,6 +125,7 @@ class FogIndex private constructor(
             val r = FloatArray(n)
             val dx = DoubleArray(n)
             val dy = DoubleArray(n)
+            val filler = BooleanArray(n)
             var maxRadius = 0f
             var maxLink = 0.0
             for (j in 0 until n) {
@@ -132,10 +136,11 @@ class FogIndex private constructor(
                 r[j] = trail.radiusMeters[i]
                 dx[j] = trail.linkDx[i]
                 dy[j] = trail.linkDy[i]
+                filler[j] = trail.filler[i]
                 if (r[j] > maxRadius) maxRadius = r[j]
                 if (!dx[j].isNaN()) maxLink = maxOf(maxLink, abs(dx[j]), abs(dy[j]))
             }
-            return FogIndex(keys, x, y, r, dx, dy, maxLink, maxRadius)
+            return FogIndex(keys, x, y, r, dx, dy, filler, maxLink, maxRadius)
         }
 
         /** Indices of [keys] in ascending key order. */

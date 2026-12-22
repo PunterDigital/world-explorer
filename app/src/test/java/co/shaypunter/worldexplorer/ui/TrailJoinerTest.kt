@@ -19,11 +19,16 @@ class TrailJoinerTest {
         // 150 m in 2 steps, 290 m in 3, plus the first point.
         assertEquals(6, trail.size)
         assertEquals("only the first point is unjoined", listOf(0), unjoined(trail))
+        val recorded = (0 until trail.size).filter { !trail.filler[it] }
+        assertEquals(listOf(0, 2, 5), recorded)
         for (i in 1 until trail.size) {
-            assertTrue("step $i", metres(trail.linkDx[i], trail.linkDy[i]) <= TrailJoiner.STEP_M + 0.5)
-            // Each link leads exactly to the point before it.
-            assertEquals(trail.x[i - 1], trail.x[i] + trail.linkDx[i], 1e-12)
-            assertEquals(trail.y[i - 1], trail.y[i] + trail.linkDy[i], 1e-12)
+            val step = metres(trail.x[i] - trail.x[i - 1], trail.y[i] - trail.y[i - 1])
+            assertTrue("step $i is $step m", step <= TrailJoiner.STEP_M + 0.5)
+        }
+        // Each link leads exactly to the recorded point before it.
+        for ((before, i) in recorded.zipWithNext()) {
+            assertEquals(trail.x[before], trail.x[i] + trail.linkDx[i], 1e-12)
+            assertEquals(trail.y[before], trail.y[i] + trail.linkDy[i], 1e-12)
         }
     }
 
@@ -89,11 +94,12 @@ class TrailJoinerTest {
         assertEquals(3, builder.update(all.take(3)).base.size)
         val scene = builder.update(all)
         assertEquals(2, scene.recent.size)
-        assertTrue((0 until 2).none { scene.recent.linkDx[it].isNaN() })
+        assertTrue((0 until 2).none { scene.recent.linkDx[it].isNaN() || scene.recent.filler[it] })
         assertTrue(scene.recent.maxLink > 0.0)
     }
 
-    private fun unjoined(trail: TrailJoiner.Trail) = (0 until trail.size).filter { trail.linkDx[it].isNaN() }
+    private fun unjoined(trail: TrailJoiner.Trail) = 
+        (0 until trail.size).filter { !trail.filler[it] && trail.linkDx[it].isNaN() }
 
     private fun metres(dx: Double, dy: Double) =
         hypot(dx, dy) * 2 * PI * 6_378_137.0 * cos(Math.toRadians(LAT))
