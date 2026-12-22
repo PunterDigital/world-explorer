@@ -2,6 +2,7 @@ package co.shaypunter.worldexplorer.ui
 
 import co.shaypunter.worldexplorer.data.ExploredPoint
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.sin
 
@@ -15,6 +16,10 @@ import kotlin.math.sin
  * searches to find its points, and a zoomed-out view can skip from one cell
  * to the next: one dot per cell instead of one circle per point.
  *
+ * Neighbouring points of a trip are joined up ([TrailJoiner], #6140): long
+ * steps get extra points in between, and each point knows the way back to the
+ * one before it ([linkDx], [linkDy]), so the overlay can draw a smooth ribbon.
+ *
  * Immutable and pure Kotlin (JVM-tested): built off the main thread by
  * [FogIndexBuilder], read by [FogOverlay] on the main thread.
  */
@@ -24,6 +29,14 @@ class FogIndex private constructor(
     val x: DoubleArray,
     val y: DoubleArray,
     val radiusMeters: FloatArray,
+    /**
+     * Mercator offset from each point back to the previous one of its trip
+     * (it may point across the antimeridian), or NaN when it isn't joined.
+     */
+    val linkDx: DoubleArray,
+    val linkDy: DoubleArray,
+    /** The longest link in Mercator units, to pad the view by when drawing links. */
+    val maxLink: Double,
     /** The largest radius, to pad the view by when looking points up. */
     val maxRadiusMeters: Float
 ) {
@@ -87,16 +100,19 @@ class FogIndex private constructor(
 
         val EMPTY = build(emptyList())
 
-        fun build(points: List<ExploredPoint>): FogIndex {
-            val n = points.size
-            val px = DoubleArray(n)
-            val py = DoubleArray(n)
+        /**
+         * @param points in recording order.
+         * @param previous the point recorded just before them, if any: the
+         *   first point is joined to it, but it isn't in the index itself.
+         */
+        fun build(points: List<ExploredPoint>, previous: ExploredPoint? = null): FogIndex {
+            val trail = TrailJoiner.join(points, previous)
+            val n = trail.size
+            val px = trail.x
+            val py = trail.y
             val morton = LongArray(n)
             val cells = 1L shl LEVELS
             for (i in 0 until n) {
-                val p = points[i]
-                px[i] = mercatorX(p.longitude)
-                py[i] = mercatorY(p.latitude)
                 morton[i] = interleave(cellOf(px[i], cells), cellOf(py[i], cells))
             }
             val order = sortedOrder(morton)
@@ -104,16 +120,22 @@ class FogIndex private constructor(
             val x = DoubleArray(n)
             val y = DoubleArray(n)
             val r = FloatArray(n)
+            val dx = DoubleArray(n)
+            val dy = DoubleArray(n)
             var maxRadius = 0f
+            var maxLink = 0.0
             for (j in 0 until n) {
                 val i = order[j]
                 keys[j] = morton[i]
                 x[j] = px[i]
                 y[j] = py[i]
-                r[j] = points[i].radiusMeters
+                r[j] = trail.radiusMeters[i]
+                dx[j] = trail.linkDx[i]
+                dy[j] = trail.linkDy[i]
                 if (r[j] > maxRadius) maxRadius = r[j]
+                if (!dx[j].isNaN()) maxLink = maxOf(maxLink, abs(dx[j]), abs(dy[j]))
             }
-            return FogIndex(keys, x, y, r, maxRadius)
+            return FogIndex(keys, x, y, r, dx, dy, maxLink, maxRadius)
         }
 
         /** Indices of [keys] in ascending key order. */

@@ -119,5 +119,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-reports
-          path: app/build/reports/androidTests/
+          # The second folder holds the pictures FogOverlayTest draws.
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore

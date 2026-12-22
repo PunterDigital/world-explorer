@@ -14,11 +14,11 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
 
 /**
  * The fog overlay as it was before #5674, kept as the reference that
- * FogOverlayTest compares the new one against (looks and speed).
+ * FogOverlayTest compares the new one against (looks and speed). Only its
+ * scale is corrected (#6140): it took tiles to be 256 px on every screen.
  *
  * Draws a translucent dark veil over the entire map, then "cuts out" a soft
  * circle around every explored point. The cutout uses a radial gradient so the
@@ -57,12 +57,9 @@ class LegacyFogOverlay : Overlay() {
         if (width == 0 || height == 0) return
 
         val projection = mapView.projection
-        // Web-Mercator ground resolution. osmdroid's Projection doesn't expose
-        // a metres-per-pixel accessor across versions, so compute it directly.
-        val zoom = mapView.zoomLevelDouble
         val centerLat = (projection.boundingBox.centerLatitude)
-        val metersPerPixel = (156543.03392 * cos(Math.toRadians(centerLat)) /
-                2.0.pow(zoom)).toFloat()
+        val metersPerPixel = (40_075_016.686 * cos(Math.toRadians(centerLat)) /
+                projection.worldMapSize).toFloat()
         if (metersPerPixel <= 0f) return
 
         val snapshot = points
