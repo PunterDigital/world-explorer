@@ -46,7 +46,8 @@ class FogIndexBuilder(private val recentMax: Int = 256) {
         for (i in start until points.size) recent += points[i]
         lastId = points.last().id
         if (recent.size > recentMax) return rebuild(points)
-        scene = FogScene(base, FogIndex.build(recent))
+        // Joined to the last point of the base index, so the trail doesn't break there.
+        scene = FogScene(base, FogIndex.build(recent, points.getOrNull(baseCount - 1)))
         return scene
     }
 

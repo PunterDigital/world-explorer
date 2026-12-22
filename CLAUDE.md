@@ -188,16 +188,25 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   thread in `MainViewModel.fogScene` (`FogIndexBuilder`: new points go into a
   small "recent" index, everything is re-sorted once it passes 256). A frame
   looks up the few quadtree cells around the view with binary searches and
-  allocates nothing: one unit `RadialGradient` moved into place with
-  `canvas.translate`/`scale`. Below `DOT_RADIUS_PX` (12 px) it draws one round
-  dot per pixel-sized cell in a single `drawPoints`. Screen positions copy
+  allocates nothing: round-ended strokes between neighbouring points go out in
+  one `drawLines`. Below `DOT_RADIUS_PX` (32 px) it draws one round
+  dot per pixel-sized cell in a single `drawPoints`.
+  Trails are joined for drawing only (`ui/TrailJoiner`, #6140): consecutive
+  points up to 5 min and 500 m apart. Filler points every 100 m close up the dots;
+  the strokes skip them. A longer step isn't joined, because it
+  means the points between were deduped on an already explored road, and a
+  straight line would cut the corner.
+  Metres per pixel come from `projection.worldMapSize`, never from the zoom
+  level: `isTilesScaledToDpi` makes tiles 256 dp, so the textbook 256 px formula drew
+  every circle 2-3 times too small, a string of beads (until #6140). Screen positions copy
   osmdroid's own rounding (`floor(x * worldMapSize)` + the projection's offset),
   so the fog matches what `Projection.toPixels` gave; no map rotation.
-  `FogOverlayTest` compares it with `LegacyFogOverlay` (the pre-#5674 code, in
-  androidTest) pixel by pixel at zoom 16 / 12 / 5, times both and counts
+  `FogOverlayTest` compares it with `LegacyFogOverlay` (the pre-#5674 code with
+  the scale corrected, in androidTest) pixel by pixel at zoom 16 / 12 / 5, times both and counts
   allocations with `Debug.getThreadAllocCount` (still works on ART). Its PNGs
   come back in `app/build/outputs/managed_device_android_test_additional_output/`
-  (written to the `additionalTestOutputDir` instrumentation argument).
+  (written to the `additionalTestOutputDir` instrumentation argument), and in
+  CI's `e2e-reports` artifact.
   Don't pass a fine cell level to `FogIndex.forEachIn` for a big box: it walks
   every cell in it (a JVM test at level 21 ran for half an hour).
 - `ExploredRepositoryTest` counts statements with a Room `QueryCallback`.

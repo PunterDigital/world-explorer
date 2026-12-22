@@ -3,6 +3,7 @@ package co.shaypunter.worldexplorer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Point
 import android.graphics.RenderNode
 import android.os.Build
 import android.os.Debug
@@ -17,6 +18,7 @@ import co.shaypunter.worldexplorer.data.ExploredPoint
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -31,8 +33,9 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 
 /**
- * The fog overlay with 10,000 points (#5674): it must look like the old one
- * ([LegacyFogOverlay]), draw faster, and allocate nothing per frame.
+ * The fog overlay with 10,000 points (#5674): it must clear what the old one
+ * did ([LegacyFogOverlay]), draw faster, and allocate nothing per frame. And
+ * trails are one smooth ribbon at the map's real scale (#6140).
  * Numbers go to logcat (tag FogOverlayTest) for the PR.
  */
 @RunWith(AndroidJUnit4::class)
@@ -60,7 +63,7 @@ class FogOverlayTest {
     }
 
     @Test
-    fun looksLikeTheOldFog() {
+    fun clearsWhatTheOldFogDidAndLittleMore() {
         val legacy = LegacyFogOverlay().apply { setPoints(points) }
         val fog = FogOverlay().apply { setPoints(points) }
         val problems = mutableListOf<String>()
@@ -69,14 +72,70 @@ class FogOverlayTest {
             val after = render(fog, zoom)
             save(before, "fog-before-z${zoom.toInt()}.png")
             save(after, "fog-after-z${zoom.toInt()}.png")
-            val (different, meanDiff) = compare(before, after)
-            val share = different.toDouble() / (WIDTH * HEIGHT)
-            Log.i(TAG, "zoom $zoom: ${"%.3f".format(share * 100)} % of pixels differ by > $TOLERANCE, " +
-                "mean difference ${"%.2f".format(meanDiff)} / 255")
-            if (share >= 0.005) problems += "zoom $zoom: ${share * 100} % of pixels differ"
+            val (darker, lighter) = compare(before, after)
+            Log.i(TAG, "zoom $zoom: ${"%.3f".format(darker * 100)} % of pixels darker, " +
+                "${"%.3f".format(lighter * 100)} % lighter by > $TOLERANCE")
+            // The dents between circles and the faded edges are clear now; nothing got foggier.
+            if (darker >= 0.002) problems += "zoom $zoom: ${darker * 100} % of pixels got darker"
+            if (lighter >= 0.03) problems += "zoom $zoom: ${lighter * 100} % of pixels got lighter"
             if (clearedShare(after) == 0.0) problems += "zoom $zoom: no explored area shows"
         }
         assertTrue(problems.joinToString(), problems.isEmpty())
+    }
+
+    @Test
+    fun aCircleIsAsBigOnTheMapAsOnTheGround() {
+        val fog = FogOverlay().apply { setPoints(listOf(point(1, 0.0, 0.0, 0L))) }
+        // A 200 m circle is wider than the screen from zoom 16.
+        for (zoom in listOf(15.0, 14.0, 12.0)) {
+            val bitmap = render(fog, zoom)
+            val inside = pixelOf(RADIUS_M - 200 * 0.05, 0.0)
+            val outside = pixelOf(RADIUS_M + 200 * 0.05 + 2 * metresPerPixel(), 0.0)
+            assertTrue("zoom $zoom: fog inside 200 m", isClear(bitmap, inside))
+            assertTrue("zoom $zoom: clear outside 200 m", !isClear(bitmap, outside))
+        }
+    }
+
+    @Test
+    fun aDriveIsOneSmoothRibbon() {
+        // A fix every 30 s, 290 m apart: just too close for GapFiller to add
+        // points, so the widest spacing a trail can have.
+        val drive = (0..12).map { point(it + 1L, (it - 6) * 290.0, 0.0, it * 30_000L) }
+        val fog = FogOverlay().apply { setPoints(drive) }
+        for (zoom in listOf(17.0, 15.0, 14.0, 12.0, 11.0)) {
+            val bitmap = render(fog, zoom)
+            save(bitmap, "drive-z${zoom.toInt()}.png")
+            // Along the middle and near both edges. Circles alone leave dents
+            // there: halfway between two of them only 138 m is clear.
+            val edge = RADIUS_M - max(10.0, 1.5 * metresPerPixel())
+            var checked = 0
+            for (side in listOf(-edge, 0.0, edge)) {
+                var east = -6 * 290.0
+                while (east <= 6 * 290.0) {
+                    val px = pixelOf(east, side)
+                    if (px.x in 0 until WIDTH && px.y in 0 until HEIGHT) {
+                        checked++
+                        assertTrue("zoom $zoom: fog at $east m along, $side m aside", isClear(bitmap, px))
+                    }
+                    east += 10.0
+                }
+            }
+            // Zoom 17 shows about 300 m: 30 places on each line.
+            assertTrue("zoom $zoom: only $checked places on screen", checked > 60)
+        }
+    }
+
+    @Test
+    fun separateTripsArentJoined() {
+        val cases = mapOf(
+            "ten minutes apart" to listOf(point(1, -240.0, 0.0, 0L), point(2, 240.0, 0.0, 600_000L)),
+            "a kilometre apart" to listOf(point(1, -500.0, 0.0, 0L), point(2, 500.0, 0.0, 30_000L))
+        )
+        for ((name, points) in cases) {
+            val bitmap = render(FogOverlay().apply { setPoints(points) }, 14.0)
+            assertTrue("$name: joined", !isClear(bitmap, pixelOf(0.0, 0.0)))
+            assertTrue("$name: no circle", isClear(bitmap, pixelOf(if (name.startsWith("ten")) 240.0 else 500.0, 0.0)))
+        }
     }
 
     @Test
@@ -87,11 +146,12 @@ class FogOverlayTest {
         for (zoom in ZOOMS) {
             val old = time(legacy, zoom)
             val new = time(fog, zoom)
-            Log.i(TAG, "zoom $zoom, 10k points: record ${ms(old.recordNs)} -> ${ms(new.recordNs)} ms/frame, " +
+            report("zoom $zoom, 10k points: record ${ms(old.recordNs)} -> ${ms(new.recordNs)} ms/frame, " +
                 "software raster ${ms(old.rasterNs)} -> ${ms(new.rasterNs)} ms/frame, " +
                 "allocations ${old.allocations} -> ${new.allocations} per frame")
             assertEquals("zoom $zoom: allocations per frame", 0L, new.allocations)
-            assertTrue("zoom $zoom: no faster to record", new.recordNs < old.recordNs)
+            assertTrue("zoom $zoom: no faster to record, ${ms(new.recordNs)} ms against ${ms(old.recordNs)} ms",
+                new.recordNs < old.recordNs)
         }
     }
 
@@ -156,23 +216,38 @@ class FogOverlayTest {
         }
     }
 
-    /** Pixels whose colour differs by more than [TOLERANCE] in any channel, and the mean difference. */
-    private fun compare(a: Bitmap, b: Bitmap): Pair<Int, Double> {
+    /** Shares of pixels that are darker (foggier) and lighter in [b] by more than [TOLERANCE]. */
+    private fun compare(a: Bitmap, b: Bitmap): Pair<Double, Double> {
         val pa = IntArray(WIDTH * HEIGHT).also { a.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
         val pb = IntArray(WIDTH * HEIGHT).also { b.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
-        var different = 0
-        var sum = 0L
+        var darker = 0
+        var lighter = 0
         for (i in pa.indices) {
-            val d = maxOf(
-                abs(Color.red(pa[i]) - Color.red(pb[i])),
-                abs(Color.green(pa[i]) - Color.green(pb[i])),
-                abs(Color.blue(pa[i]) - Color.blue(pb[i]))
-            )
-            if (d > TOLERANCE) different++
-            sum += d
+            val d = Color.blue(pb[i]) - Color.blue(pa[i])
+            if (d < -TOLERANCE) darker++ else if (d > TOLERANCE) lighter++
         }
-        return different to sum.toDouble() / pa.size
+        return darker.toDouble() / pa.size to lighter.toDouble() / pa.size
     }
+
+    private fun isClear(bitmap: Bitmap, at: Point) =
+        Color.green(bitmap.getPixel(at.x, at.y)) > Color.green(BACKGROUND) / 2
+
+    /** A point the given metres from the map's centre. */
+    private fun point(id: Long, east: Double, south: Double, time: Long): ExploredPoint {
+        val at = position(east, south)
+        return ExploredPoint(id, at.latitude, at.longitude, RADIUS_M.toFloat(), time)
+    }
+
+    private fun position(east: Double, south: Double) = GeoPoint(
+        CENTER_LAT - south / METRES_PER_DEGREE,
+        CENTER_LON + east / (METRES_PER_DEGREE * cos(Math.toRadians(CENTER_LAT)))
+    )
+
+    /** Where osmdroid itself puts that position on the screen. */
+    private fun pixelOf(east: Double, south: Double): Point =
+        mapView.projection.toPixels(position(east, south), Point())
+
+    private fun metresPerPixel() = 1_000.0 / (pixelOf(1_000.0, 0.0).x - pixelOf(0.0, 0.0).x)
 
     /** Share of pixels where the fog is (mostly) cut away. */
     private fun clearedShare(bitmap: Bitmap): Double {
@@ -189,7 +264,15 @@ class FogOverlayTest {
         }.onFailure { Log.w(TAG, "couldn't save $name", it) }
     }
 
-    private fun ms(ns: Long) = "%.2f".format(ns / 1e6)
+    /** To logcat, and to a file next to the pictures. */
+    private fun report(line: String) {
+        Log.i(TAG, line)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        runCatching { File(dir, "fog-timings.txt").appendText(line + "\n") }
+            .onFailure { Log.w(TAG, "couldn't save the timings", it) }
+    }
+
+    private fun ms(ns: Long) = "%.3f".format(ns / 1e6)
 
     /** A wandering walk around London, ~50-150 m between points. */
     private fun trail(n: Int): List<ExploredPoint> {
@@ -215,9 +298,13 @@ class FogOverlayTest {
         const val CENTER_LAT = 51.5007
         const val CENTER_LON = -0.1246
         val ZOOMS = listOf(16.0, 12.0, 5.0)
-        const val WARM_UP = 5
+        /** Enough frames for ART to compile both overlays, so neither is timed interpreted. */
+        const val WARM_UP = 40
         const val FRAMES = 25
         const val TOLERANCE = 48
+        const val RADIUS_M = 200.0
+        /** On the WGS 84 equatorial radius, which Web Mercator uses. */
+        const val METRES_PER_DEGREE = 111_319.49
         val BACKGROUND = Color.rgb(120, 160, 200)
     }
 }
