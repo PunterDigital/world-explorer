@@ -74,8 +74,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         val release = prefs.latestRelease
         val pending = prefs.downloadId
         val newer = release != null && isNewerVersion(release.version, installedVersion)
-        val taken = if (pending == null && newer) updater.downloadedApk(release!!) else null
-        if (pending != null && newer && prefs.downloadVersion == release!!.version) {
+        val taken = if (pending == null && newer) updater.downloadedApk(release) else null
+        if (pending != null && newer && prefs.downloadVersion == release.version) {
             // A download from an earlier run: finished, still going, or cancelled.
             track(pending, release, openWhenDone = false, background = prefs.downloadBackground)
         } else if (taken != null) {
