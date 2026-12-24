@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
@@ -252,7 +253,7 @@ class AppUpdater(context: Context) {
                 session.commit(callback.intentSender)
             }
         } catch (e: Exception) {
-            runCatching { installer.abandonSession(sessionId) }
+            abandonSession(installer, sessionId)
             throw when (e) {
                 is IOException, is ApkChangedException -> e
                 else -> IOException("Install session failed", e)
@@ -272,7 +273,16 @@ class AppUpdater(context: Context) {
     /** Drops install sessions this app left open (tests, or a confirmation never answered). */
     fun abandonOpenSessions() {
         val installer = context.packageManager.packageInstaller
-        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        installer.mySessions.forEach { abandonSession(installer, it.sessionId) }
+    }
+
+    /** A session that already ended can't be abandoned. That's harmless, so it is only logged. */
+    private fun abandonSession(installer: PackageInstaller, sessionId: Int) {
+        try {
+            installer.abandonSession(sessionId)
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't abandon install session $sessionId", e)
+        }
     }
 
     /**
@@ -301,6 +311,7 @@ class AppUpdater(context: Context) {
     }
 
     companion object {
+        private const val TAG = "AppUpdate"
         const val UPDATES_DIR = "updates"
 
         /** The action of the PendingIntent a PackageInstaller session reports back with. */
