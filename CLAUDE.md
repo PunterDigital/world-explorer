@@ -110,7 +110,7 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   and never leaves it; `scripts/sign-update.mjs` signs in the `release` environment with GitHub's identity token (`v*`
   tags only, which only admins can create). Never replace the key without shipping the new public key first, signed with
   the old one: installed apps would need a manual download. This is not the APK's own key (still the public debug one, #7610).
-  `node --test scripts/` tests the script.
+  `node --test scripts/sign-update.test.mjs` tests the script.
 - The update relies on the release workflow's asset name
   (`WorldExplorer-vX.Y.Z.apk`), the tag matching `versionName`, a bumped
   `versionCode`, and the same signing key. Break any of these and the app

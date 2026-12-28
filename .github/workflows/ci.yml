@@ -45,7 +45,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Test the signing script
-        run: node --test scripts/
+        run: node --test scripts/sign-update.test.mjs
 
       - name: Lint, unit tests, assemble
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
