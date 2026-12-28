@@ -34,6 +34,9 @@ object UpdateFeed {
     val url: String
         get() = if (BuildConfig.DEBUG) testOverrideUrl ?: DEFAULT_URL else DEFAULT_URL
 
+    /** The public half of the key our releases are signed with (`app/update-key.pub`, #7606). */
+    const val PUBLIC_KEY = BuildConfig.UPDATE_PUBLIC_KEY
+
     /** Debug builds accept plain-http APK links so tests can serve them locally. */
     val allowInsecureUrls: Boolean get() = BuildConfig.DEBUG
 }
@@ -67,24 +70,30 @@ class AppUpdater(context: Context) {
             context.packageManager.getPackageInfo(context.packageName, 0)
         )
 
-    /** Fetches the latest release. Blocking: call off the main thread. */
+    /** Fetches the latest release and its APK's signature. Blocking: call off the main thread. */
     @Throws(IOException::class)
     fun fetchLatestRelease(): ReleaseInfo? {
-        val connection = URL(UpdateFeed.url).openConnection() as HttpURLConnection
+        val json = get(UpdateFeed.url, "application/vnd.github+json") ?: return null
+        val release = parseLatestRelease(json, allowInsecureUrls = UpdateFeed.allowInsecureUrls)
+        val signatureUrl = release?.signatureUrl ?: return release
+        return release.copy(signature = get(signatureUrl, "application/octet-stream")?.trim())
+    }
+
+    /** The text at [url], or null when there is nothing there (404: no release published yet). */
+    @Throws(IOException::class)
+    private fun get(url: String, accept: String): String? {
+        val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 15_000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("Accept", accept)
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             connection.setRequestProperty(
                 "User-Agent", "WorldExplorer/${BuildConfig.VERSION_NAME} (Android)"
             )
             return when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> parseLatestRelease(
-                    connection.inputStream.bufferedReader().use { it.readText() },
-                    allowInsecureUrls = UpdateFeed.allowInsecureUrls
-                )
-                // No release published yet.
+                HttpURLConnection.HTTP_OK ->
+                    connection.inputStream.bufferedReader().use { it.readText() }
                 HttpURLConnection.HTTP_NOT_FOUND -> null
                 else -> throw IOException("Release feed answered HTTP $code")
             }
@@ -192,7 +201,9 @@ class AppUpdater(context: Context) {
                 sha256 = sha256(file)
             )
         }
-        return rejectDownloadedApk(facts, release, context.packageName, installedVersionCode)
+        return rejectDownloadedApk(
+            facts, release, context.packageName, installedVersionCode, UpdateFeed.PUBLIC_KEY
+        )
     }
 
     /** Opens Android's package installer on [file] (in [installDir], shared via FileProvider). */

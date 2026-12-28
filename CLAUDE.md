@@ -70,7 +70,7 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   permission can write the external folder on Android 7-10) and only then checks
   it (`rejectDownloadedApk`: our package, the advertised versionName, a higher
   versionCode, and GitHub's `sha256:` asset digest, which is required: a
-  release without one is refused, #5617). The APK link must be https on
+  release without one is refused, #5617; and our own signature, below). The APK link must be https on
   `github.com` / `objects.githubusercontent.com` /
   `release-assets.githubusercontent.com` (`isAllowedApkUrl`; debug builds also
   allow loopback for the fake feed). A verified copy survives
@@ -104,6 +104,13 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   the session can't be created, it falls back to the old `ACTION_VIEW` installer.
   Test hooks (debug only): `forceUserActionTestOverride` (always ask, so a test
   can never replace the app under test) and `confirmIntentTestSink`.
+- Signed updates (#7606): the release has `WorldExplorer-vX.Y.Z.apk.sig`, fetched with the release and kept in the
+  prefs. `isValidUpdateSignature` checks it against `app/update-key.pub` (`BuildConfig.UPDATE_PUBLIC_KEY`), over name,
+  version and SHA-256: ECDSA P-256, because Android has no Ed25519 before 13. The private key is in Shay's Infisical (KMS)
+  and never leaves it; `scripts/sign-update.mjs` signs in the `release` environment with GitHub's identity token (`v*`
+  tags only, which only admins can create). Never replace the key without shipping the new public key first, signed with
+  the old one: installed apps would need a manual download. This is not the APK's own key (still the public debug one, #7610).
+  `node --test scripts/sign-update.test.mjs` tests the script.
 - The update relies on the release workflow's asset name
   (`WorldExplorer-vX.Y.Z.apk`), the tag matching `versionName`, a bumped
   `versionCode`, and the same signing key. Break any of these and the app

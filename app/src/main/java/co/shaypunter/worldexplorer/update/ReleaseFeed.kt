@@ -13,7 +13,11 @@ data class ReleaseInfo(
     val apkUrl: String,
     val apkSize: Long,
     /** Lower-case hex SHA-256 of the APK when GitHub publishes one, else null. */
-    val sha256: String?
+    val sha256: String?,
+    /** Where the APK's `.sig` file is, null when the release has none. */
+    val signatureUrl: String? = null,
+    /** Our signature (Base64) from [signatureUrl], once fetched (#7606). */
+    val signature: String? = null
 )
 
 /** One file attached to a release. */
@@ -112,13 +116,15 @@ fun parseLatestRelease(json: String, allowInsecureUrls: Boolean = false): Releas
         }
         val apk = pickApkAsset(assets, version) ?: return null
         if (!isAllowedApkUrl(apk.url, allowInsecureUrls)) return null
+        val signature = assets.firstOrNull { it.name == "${apk.name}.sig" }
 
         ReleaseInfo(
             version = version,
             apkName = apk.name,
             apkUrl = apk.url,
             apkSize = apk.size,
-            sha256 = sha256FromDigest(apk.digest)
+            sha256 = sha256FromDigest(apk.digest),
+            signatureUrl = signature?.url?.takeIf { isAllowedApkUrl(it, allowInsecureUrls) }
         )
     } catch (_: JSONException) {
         null

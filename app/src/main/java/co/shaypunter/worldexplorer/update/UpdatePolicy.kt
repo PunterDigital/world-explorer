@@ -24,16 +24,18 @@ data class ApkFacts(
 /**
  * Why a downloaded APK must not be handed to the installer, or null when it is
  * the release we asked for: our package, the advertised checksum, the
- * advertised version, and newer than what's installed. A release without a
- * checksum is refused (#5617): every release asset has GitHub's `sha256:`
- * digest, so a missing one means something is off. Android itself refuses an
- * APK signed with a different key.
+ * advertised version, newer than what's installed, and signed by us for that
+ * version ([publicKey], #7606). A release without a checksum is refused
+ * (#5617): every release asset has GitHub's `sha256:` digest, so a missing one
+ * means something is off. Android itself refuses an APK signed with a different
+ * key, but the APK key is public: only our own signature proves where it's from.
  */
 fun rejectDownloadedApk(
     facts: ApkFacts?,
     release: ReleaseInfo,
     ourPackage: String,
-    installedVersionCode: Long
+    installedVersionCode: Long,
+    publicKey: String
 ): String? = when {
     facts == null -> "not a valid APK"
     facts.packageName != ourPackage -> "APK is for ${facts.packageName}, not $ourPackage"
@@ -42,6 +44,9 @@ fun rejectDownloadedApk(
     facts.versionName == null || Version.parse(facts.versionName) != Version.parse(release.version) ->
         "APK is version ${facts.versionName}, release says ${release.version}"
     facts.versionCode <= installedVersionCode -> "APK isn't newer than the installed app"
+    release.signature == null -> "the release isn't signed"
+    !isValidUpdateSignature(publicKey, release.apkName, release.version, facts.sha256, release.signature) ->
+        "the signature isn't ours"
     else -> null
 }
 

@@ -32,9 +32,23 @@ class UpdatePolicyTest {
     }
 
     private val sha = "a".repeat(64)
-    private val release = ReleaseInfo("0.5.0", "WorldExplorer-v0.5.0.apk", "https://x/y.apk", 10, sha)
+    private val key = UpdateSignatureTest.newKey()
+    private val apk = "WorldExplorer-v0.5.0.apk"
+    private val release = ReleaseInfo(
+        "0.5.0", apk, "https://x/y.apk", 10, sha,
+        signature = UpdateSignatureTest.sign(key, apk, "0.5.0", sha)
+    )
     private val pkg = "co.shaypunter.worldexplorer"
     private val good = ApkFacts(pkg, "0.5.0", versionCode = 7, sha256 = sha)
+
+    private fun rejectDownloadedApk(
+        facts: ApkFacts?,
+        release: ReleaseInfo,
+        ourPackage: String,
+        installedVersionCode: Long
+    ) = rejectDownloadedApk(
+        facts, release, ourPackage, installedVersionCode, UpdateSignatureTest.publicKey(key)
+    )
 
     @Test
     fun acceptsTheAdvertisedApk() {
@@ -63,6 +77,19 @@ class UpdatePolicyTest {
         assertEquals(
             "the release has no checksum",
             rejectDownloadedApk(good, release.copy(sha256 = null), pkg, installedVersionCode = 6)
+        )
+    }
+
+    @Test
+    fun refusesAReleaseWithoutOurSignature() {
+        assertEquals("the release isn't signed", rejectDownloadedApk(good, release.copy(signature = null), pkg, 6))
+        val theirs = UpdateSignatureTest.sign(UpdateSignatureTest.newKey(), apk, "0.5.0", sha)
+        assertEquals("the signature isn't ours", rejectDownloadedApk(good, release.copy(signature = theirs), pkg, 6))
+        // A swapped APK with a matching checksum: the release's old signature doesn't cover it.
+        val swapped = "b".repeat(64)
+        assertEquals(
+            "the signature isn't ours",
+            rejectDownloadedApk(good.copy(sha256 = swapped), release.copy(sha256 = swapped), pkg, 6)
         )
     }
 
