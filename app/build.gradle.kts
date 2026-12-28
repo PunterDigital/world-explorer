@@ -17,8 +17,8 @@ android {
         applicationId = "co.shaypunter.worldexplorer"
         minSdk = 24
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.7.2"
+        versionCode = 14
+        versionName = "0.8.0"
 
         // The public half of the key our releases are signed with (#7606). From:
         // node scripts/sign-update.mjs public-key
