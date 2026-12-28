@@ -35,18 +35,25 @@ class UpdatePreferences(context: Context) {
                 apkName = prefs.getString(KEY_APK_NAME, null) ?: return null,
                 apkUrl = prefs.getString(KEY_APK_URL, null) ?: return null,
                 apkSize = prefs.getLong(KEY_APK_SIZE, 0L),
-                sha256 = prefs.getString(KEY_SHA256, null)
+                sha256 = prefs.getString(KEY_SHA256, null),
+                signatureUrl = prefs.getString(KEY_SIGNATURE_URL, null),
+                signature = prefs.getString(KEY_SIGNATURE, null)
             )
         }
         set(value) = prefs.edit {
             if (value == null) {
-                listOf(KEY_VERSION, KEY_APK_NAME, KEY_APK_URL, KEY_APK_SIZE, KEY_SHA256).forEach(::remove)
+                listOf(
+                    KEY_VERSION, KEY_APK_NAME, KEY_APK_URL, KEY_APK_SIZE, KEY_SHA256,
+                    KEY_SIGNATURE_URL, KEY_SIGNATURE
+                ).forEach(::remove)
             } else {
                 putString(KEY_VERSION, value.version)
                 putString(KEY_APK_NAME, value.apkName)
                 putString(KEY_APK_URL, value.apkUrl)
                 putLong(KEY_APK_SIZE, value.apkSize)
                 putString(KEY_SHA256, value.sha256)
+                putString(KEY_SIGNATURE_URL, value.signatureUrl)
+                putString(KEY_SIGNATURE, value.signature)
             }
         }
 
@@ -88,6 +95,8 @@ class UpdatePreferences(context: Context) {
         private const val KEY_APK_URL = "latest_apk_url"
         private const val KEY_APK_SIZE = "latest_apk_size"
         private const val KEY_SHA256 = "latest_apk_sha256"
+        private const val KEY_SIGNATURE_URL = "latest_apk_signature_url"
+        private const val KEY_SIGNATURE = "latest_apk_signature"
         private const val KEY_DOWNLOAD_ID = "download_id"
         private const val KEY_DOWNLOAD_VERSION = "download_version"
         private const val KEY_AUTO_DOWNLOAD = "auto_download"

@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -37,6 +38,9 @@ import co.shaypunter.worldexplorer.data.TrackingPreferences
 import co.shaypunter.worldexplorer.shell
 import co.shaypunter.worldexplorer.waitUntil
 import java.io.File
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +121,39 @@ class UpdateE2ETest {
             assertNotNull(prefs.lastCheckAt)
             assertEquals("99.0.0", prefs.latestRelease?.version)
         }
+    }
+
+    /**
+     * The signature comes with the release, and Android's own crypto accepts it (#7606). The app's
+     * own APK stands in for the update; only its version keeps it from being installable.
+     */
+    @Test
+    fun theSignatureIsFetchedAndChecked() {
+        val key = KeyPairGenerator.getInstance("EC")
+            .apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val ownApk = File(context.applicationInfo.sourceDir)
+        val sha256 = AppUpdater.sha256(ownApk)
+        val name = "WorldExplorer-$newer.apk"
+        server.signature = Signature.getInstance("SHA256withECDSA").run {
+            initSign(key.private)
+            update("world-explorer release file\nname=$name\nversion=99.0.0\nsha256=$sha256\n".toByteArray())
+            Base64.encodeToString(sign(), Base64.NO_WRAP)
+        }
+        server.feedJson = server.release(newer, sha256 = sha256)
+
+        val release = AppUpdater(context).fetchLatestRelease()!!
+        assertEquals(server.signature, release.signature)
+        prefs.latestRelease = release
+        assertEquals("kept across restarts", release, prefs.latestRelease)
+
+        val facts = ApkFacts(pkg, "99.0.0", Long.MAX_VALUE, sha256)
+        val publicKey = Base64.encodeToString(key.public.encoded, Base64.NO_WRAP)
+        assertNull(rejectDownloadedApk(facts, release, pkg, 1, publicKey))
+        // The key built into the app didn't sign this.
+        assertEquals(
+            "the signature isn't ours",
+            rejectDownloadedApk(facts, release, pkg, 1, UpdateFeed.PUBLIC_KEY)
+        )
     }
 
     @Test

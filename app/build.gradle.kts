@@ -20,6 +20,14 @@ android {
         versionCode = 13
         versionName = "0.7.2"
 
+        // The public half of the key our releases are signed with (#7606). From:
+        // node scripts/sign-update.mjs public-key
+        buildConfigField(
+            "String",
+            "UPDATE_PUBLIC_KEY",
+            "\"${providers.fileContents(layout.projectDirectory.file("update-key.pub")).asText.get().trim()}\""
+        )
+
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -29,6 +29,10 @@ class FakeReleaseServer : Closeable {
     @Volatile
     var apkBytes: ByteArray = ByteArray(0)
 
+    /** The APK's `.sig` file; null = the release has none. Set it before [release]. */
+    @Volatile
+    var signature: String? = null
+
     val feedUrl = "$base$FEED_PATH"
 
     fun apkUrl(name: String) = "$base/download/$name"
@@ -56,6 +60,12 @@ class FakeReleaseServer : Closeable {
     /** A GitHub-shaped release for [tag] with one APK asset. */
     fun release(tag: String, apkName: String = "WorldExplorer-$tag.apk", sha256: String? = null): String {
         val digest = sha256?.let { "\"sha256:$it\"" } ?: "null"
+        val signatureAsset = if (signature == null) "" else """,{
+                "name": "$apkName.sig",
+                "state": "uploaded",
+                "size": 96,
+                "browser_download_url": "${apkUrl("$apkName.sig")}"
+              }"""
         return """
             {
               "tag_name": "$tag",
@@ -68,7 +78,7 @@ class FakeReleaseServer : Closeable {
                 "size": ${apkBytes.size.coerceAtLeast(1)},
                 "digest": $digest,
                 "browser_download_url": "${apkUrl(apkName)}"
-              }]
+              }$signatureAsset]
             }
         """.trimIndent()
     }
@@ -88,6 +98,8 @@ class FakeReleaseServer : Closeable {
         val (status, type, body) = when {
             path == FEED_PATH && feed != null ->
                 Triple("200 OK", "application/json", feed.toByteArray())
+            path.endsWith(".sig") && signature != null ->
+                Triple("200 OK", "application/octet-stream", signature!!.toByteArray())
             path.startsWith("/download/") && apkBytes.isNotEmpty() ->
                 Triple("200 OK", APK_CONTENT_TYPE, apkBytes)
             else -> Triple("404 Not Found", "application/json", """{"message":"Not Found"}""".toByteArray())
