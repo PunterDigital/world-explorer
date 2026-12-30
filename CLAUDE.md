@@ -226,6 +226,10 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   background location → battery) through `MainActivity.nextPrompt` /
   `continuePrompts()`. Android drops a permission request launched while
   another is showing, so never launch two together.
+- Workflow rules (#7602), checked by `node --test scripts/workflows.test.mjs`: every action
+  pinned to a full commit with its version behind it (Dependabot updates both), checkout never
+  keeps its token, a release tag must sit on a commit of `main`, and only `publish` can write;
+  it runs no Gradle and adds the build proof (`gh attestation verify`).
 - Backups (`data_extraction_rules`, `backup_rules`) hold only the location DB,
   with its `-wal`/`-shm` files: Room uses WAL, so the newest points can sit in
   the `-wal` file (#5617). Prefs and update APKs aren't backed up.
