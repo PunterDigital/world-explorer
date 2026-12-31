@@ -230,6 +230,9 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   pinned to a full commit with its version behind it (Dependabot updates both), checkout never
   keeps its token, a release tag must sit on a commit of `main`, and only `publish` can write;
   it runs no Gradle and adds the build proof (`gh attestation verify`).
+- The Gradle download is checked against `distributionSha256Sum` in `gradle-wrapper.properties` (#8330). A new Gradle
+  version needs the new hash from `https://services.gradle.org/distributions/gradle-<version>-bin.zip.sha256`; with the old
+  one every build stops at "Verification of Gradle distribution failed". A Dependabot wrapper update must change both lines.
 - Backups (`data_extraction_rules`, `backup_rules`) hold only the location DB,
   with its `-wal`/`-shm` files: Room uses WAL, so the newest points can sit in
   the `-wal` file (#5617). Prefs and update APKs aren't backed up.
