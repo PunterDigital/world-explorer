@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_backup">Android can keep a copy of your map in your phone’s cloud backup, but only when that backup is end-to-end encrypted. That needs a screen lock.</string>
+</resources>

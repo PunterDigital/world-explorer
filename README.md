@@ -73,6 +73,15 @@ public: only install World Explorer APKs from this repo's Releases.
   *Update to vX.Y.Z*, Android asks you to allow *Install unknown apps* for
   World Explorer.
 
+## Your map and backups
+
+Your explored area is stored on your phone. World Explorer has no backup of its
+own, but Android can add the map to your phone's cloud backup:
+
+- **Android 9 and newer:** only when that backup is end-to-end encrypted, which
+  needs a screen lock. Moving straight to a new phone copies the map either way.
+- **Android 7 and 8:** never. A new or reset phone starts with an empty map.
+
 ## Updates
 
 Once a day, when you open the app, World Explorer checks this repo's latest

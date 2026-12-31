@@ -233,6 +233,9 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
 - Backups (`data_extraction_rules`, `backup_rules`) hold only the location DB,
   with its `-wal`/`-shm` files: Room uses WAL, so the newest points can sit in
   the `-wal` file (#5617). Prefs and update APKs aren't backed up.
+  The cloud copy must be end-to-end encrypted, a device transfer always works (#7615):
+  `data_extraction_rules` on Android 12+, `xml-v28/backup_rules` on 9 to 11, and nothing
+  at all on 7 and 8, which can't ask for encryption. `BackupRulesTest` checks all three.
 - Room schemas are exported to `app/schemas` (committed). Any entity change
   bumps the `AppDatabase` version, commits the new `schemas/<n>.json`, adds a
   migration to `data/Migrations.kt` and a case in `MigrationTest`, or the app
