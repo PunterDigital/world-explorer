@@ -50,3 +50,9 @@ test('the APK gets a build proof before it is published', () => {
   assert.ok(proof >= 0);
   assert.ok(proof < names.findIndex((step) => step.includes('gh release create')));
 });
+
+test('the Gradle download is an exact version, checked by its hash', () => {
+  const wrapper = readFileSync(new URL('../gradle/wrapper/gradle-wrapper.properties', import.meta.url), 'utf8');
+  assert.match(wrapper, /^distributionUrl=https.+gradle-\d+\.\d+(\.\d+)?-bin\.zip\r?$/m);
+  assert.match(wrapper, /^distributionSha256Sum=[0-9a-f]{64}\r?$/m);
+});
