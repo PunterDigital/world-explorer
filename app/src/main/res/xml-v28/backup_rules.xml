@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11. Each file is listed twice: once for an end-to-end encrypted backup, once for
+     moving straight to a new phone. Two flags in one line would ask for both at the same time (#7615).
+     The -wal file holds the newest points until a checkpoint (#5617). -->
+<full-backup-content>
+    <include domain="database" path="world-explorer.db" requireFlags="clientSideEncryption" />
+    <include domain="database" path="world-explorer.db-wal" requireFlags="clientSideEncryption" />
+    <include domain="database" path="world-explorer.db-shm" requireFlags="clientSideEncryption" />
+    <include domain="database" path="world-explorer.db" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="world-explorer.db-wal" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="world-explorer.db-shm" requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

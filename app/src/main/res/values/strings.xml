@@ -38,6 +38,8 @@
     <string name="settings_update_checks_summary">Once a day when you open the app, World Explorer asks GitHub for a newer release.</string>
     <string name="settings_auto_download">Download updates automatically</string>
     <string name="settings_auto_download_summary">On Wi‑Fi, a new release downloads in the background. When it’s ready the chip says “Install”: one tap installs it.</string>
+    <!-- Android 9 and newer: values-v28. -->
+    <string name="settings_backup">Your map isn’t backed up on this version of Android. A new or reset phone starts with an empty map.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_check_now">Check now</string>
     <string name="settings_done">Done</string>

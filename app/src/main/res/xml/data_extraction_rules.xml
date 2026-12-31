@@ -2,7 +2,8 @@
 <!-- The location DB with its write-ahead log: Room uses WAL, and the newest points stay in
      the -wal file until a checkpoint, so the .db alone can miss them (#5617). -->
 <data-extraction-rules>
-    <cloud-backup>
+    <!-- Only when the copy is end-to-end encrypted, which needs a screen lock (#7615). -->
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="database" path="world-explorer.db" />
         <include domain="database" path="world-explorer.db-wal" />
         <include domain="database" path="world-explorer.db-shm" />
