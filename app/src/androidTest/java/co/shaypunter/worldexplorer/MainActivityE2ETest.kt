@@ -288,6 +288,43 @@ class MainActivityE2ETest {
         }
     }
 
+    /**
+     * Over 20,000 km² of trails, as many points as a real map that size has (#8892). Counting it
+     * once took more memory than an app gets on this emulator (192 MB), fog included.
+     */
+    @Test
+    fun aVeryLargeMapOpensAndShowsItsArea() {
+        TrackingPreferences(context).pausedByUser = true
+        val dao = AppDatabase.get(context).exploredPointDao()
+        try {
+            // 380 trails of 143 km next to each other, a point every 143 m as GapFiller leaves them.
+            val lonStep = 143.0 / (111_320.0 * Math.cos(Math.toRadians(45.0)))
+            for (trail in 0 until 380) {
+                val points = List(1_000) { i ->
+                    ExploredPoint(
+                        latitude = 45.0 + trail * 400.0 / 111_320.0,
+                        longitude = 7.0 + i * lonStep,
+                        radiusMeters = LocationTrackingService.UNLOCK_RADIUS_METERS,
+                        timestamp = 0L,
+                        startsTrail = i == 0
+                    )
+                }
+                runBlocking { dao.insertAll(points) }
+            }
+
+            val atLeast = ExploredArea.percentOfLand(20_000e6)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                waitUntil("the area of the large map", timeoutMs = 120_000) {
+                    var shown = ""
+                    scenario.onActivity { shown = it.findViewById<TextView>(R.id.statsText).text.toString() }
+                    (shown.substringBefore('%').toDoubleOrNull() ?: 0.0) >= atLeast
+                }
+            }
+        } finally {
+            AppDatabase.get(context).clearAllTables()
+        }
+    }
+
     /** What goes and what stays (#7621): the points and the last place go, every setting stays. */
     @Test
     fun deletingTheMapAsksFirstAndKeepsTheSettings() {

@@ -275,8 +275,9 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   settings dialog deletes every point and the last fix; settings, tracking and the map images on the phone stay. Ids aren't
   used twice, which is how `PointsFeed`, `FogIndexBuilder` and `ExploredArea` notice that the map was deleted.
 - "% explored" is the area of the *union* of the circles (`data/ExploredArea`):
-  each circle is rasterised onto ~50 m equal-area cells kept in a primitive
-  long hash set, and new points are added incrementally. Don't go back to
+  each circle is rasterised onto ~50 m equal-area cells, kept as bits in blocks of
+  32 x 32 (`CellSet`, #8892: one entry per cell ran out of memory on a very large map),
+  and new points are added incrementally. Don't go back to
   summing π·r² per point (points sit 20–150 m apart, so that overcounted
   several-fold). The display has only 5 decimals, so E2E checks need a big
   seeded area to see a difference.
