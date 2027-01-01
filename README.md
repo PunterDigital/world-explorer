@@ -78,8 +78,8 @@ public: only install World Explorer APKs from this repo's Releases.
 Your explored area is stored on your phone. World Explorer has no account and no
 server of its own, and no analytics. After 30 days a place keeps only the day you
 were there, not the time. Nothing is deleted by itself: *Delete my explored map*,
-behind the gear button, deletes all of it, which can't be undone. Map images that
-are already on your phone stay until they're replaced.
+behind the gear button, deletes all of it and the map images saved on your
+phone, which can't be undone.
 
 Three things do use the network:
 

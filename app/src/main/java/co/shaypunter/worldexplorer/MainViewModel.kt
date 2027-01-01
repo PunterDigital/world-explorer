@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.osmdroid.tileprovider.modules.SqlTileWriter
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -48,24 +49,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.forgetOldTimes(System.currentTimeMillis())
     }
 
-    private val _mapDeleted = Channel<Boolean>(Channel.BUFFERED)
+    private val _mapDeleted = Channel<Int>(Channel.BUFFERED)
 
-    /** Whether deleting the map worked, once per [deleteExploredMap]. */
+    /** What to tell the user (a string resource), once per [deleteExploredMap]. */
     val mapDeleted = _mapDeleted.receiveAsFlow()
 
-    /** Deletes every explored point and the last known place. Settings and tracking stay as they are. */
+    /**
+     * Deletes every explored point, the last known place and the map images saved on the phone, which
+     * show the areas someone looked at (#8754). Settings and tracking stay as they are.
+     */
     fun deleteExploredMap() {
         // Before the points, or the next fix would draw a line from there.
         TrackingPreferences(getApplication()).clearLastFix()
         viewModelScope.launch(Dispatchers.IO) {
             smoothing.join()
-            val deleted = try {
+            val pointsDeleted = try {
                 repository.deleteAll()
                 true
             } catch (e: SQLiteException) {
                 false
             }
-            _mapDeleted.send(deleted)
+            // The map library keeps one image store for the whole app. This empties it.
+            val imagesDeleted = SqlTileWriter().purgeCache()
+            _mapDeleted.send(
+                when {
+                    !pointsDeleted -> R.string.delete_map_failed
+                    !imagesDeleted -> R.string.delete_map_images_failed
+                    else -> R.string.delete_map_done
+                }
+            )
         }
     }
 

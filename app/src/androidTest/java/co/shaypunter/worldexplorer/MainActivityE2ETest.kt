@@ -38,10 +38,14 @@ import co.shaypunter.worldexplorer.location.LocationTrackingService
 import co.shaypunter.worldexplorer.location.MOVING_CADENCE
 import co.shaypunter.worldexplorer.location.STATIONARY_CADENCE
 import co.shaypunter.worldexplorer.update.UpdatePreferences
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import java.util.Locale
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,6 +58,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.osmdroid.tileprovider.modules.SqlTileWriter
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.MapTileIndex
 
 /**
  * Smoke test of the core flow: launch with location granted, tracking starts
@@ -114,12 +121,11 @@ class MainActivityE2ETest {
             waitUntil("tracking to start") { TrackingPreferences(context).trackingEnabled }
             onView(withId(R.id.trackingDot)).check(matches(isDisplayed()))
 
-            // Play services can take 20 s+ to answer on a freshly booted emulator.
-            Tasks.await(fused.setMockMode(true), 60, TimeUnit.SECONDS)
+            startMockLocations()
             val dao = AppDatabase.get(context).exploredPointDao()
             waitUntil("a mock fix to be recorded", timeoutMs = 60_000) {
                 // Keep pushing fixes until the service's request picks one up.
-                Tasks.await(fused.setMockLocation(mockFix(51.5007, -0.1246)), 10, TimeUnit.SECONDS)
+                pushFix(mockFix(51.5007, -0.1246))
                 runBlocking { dao.getAll() }.any {
                     Math.abs(it.latitude - 51.5007) < 0.001 && Math.abs(it.longitude + 0.1246) < 0.001
                 }
@@ -129,7 +135,7 @@ class MainActivityE2ETest {
             // apart (GapFiller: ceil(1000 / 150) = 7 steps, 6 in between).
             val eastLon = -0.1246 + 1_000.0 / (111_320.0 * Math.cos(Math.toRadians(51.5007)))
             waitUntil("the gap to the next fix to be filled", timeoutMs = 30_000) {
-                Tasks.await(fused.setMockLocation(mockFix(51.5007, eastLon)), 10, TimeUnit.SECONDS)
+                pushFix(mockFix(51.5007, eastLon))
                 runBlocking { dao.getAll() }.count {
                     Math.abs(it.latitude - 51.5007) < 0.0001 &&
                         it.longitude > -0.1246 + 0.0005 && it.longitude < eastLon - 0.0005
@@ -151,7 +157,7 @@ class MainActivityE2ETest {
     fun backgroundTrackingSlowsDownWhileStationary() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitUntil("tracking to start") { TrackingPreferences(context).trackingEnabled }
-            Tasks.await(fused.setMockMode(true), 60, TimeUnit.SECONDS)
+            startMockLocations()
             // Off screen: the background cadence (GPS every 30 s).
             scenario.moveToState(Lifecycle.State.CREATED)
             waitUntil("the background cadence") {
@@ -164,18 +170,18 @@ class MainActivityE2ETest {
             val t0 = System.currentTimeMillis()
             val prefs = TrackingPreferences(context)
             waitUntil("the first background fix", timeoutMs = 60_000) {
-                Tasks.await(fused.setMockLocation(mockFix(51.5007, -0.1246, t0)), 10, TimeUnit.SECONDS)
+                pushFix(mockFix(51.5007, -0.1246, t0))
                 prefs.lastFix?.timestamp == t0
             }
             waitUntil("the request to drop to balanced", timeoutMs = 90_000) {
-                Tasks.await(fused.setMockLocation(mockFix(51.5009, -0.1246, t0 + 6 * 60_000L)), 10, TimeUnit.SECONDS)
+                pushFix(mockFix(51.5009, -0.1246, t0 + 6 * 60_000L))
                 LocationTrackingService.registeredCadenceForTest == STATIONARY_CADENCE
             }
             assertNoTrackingWakeLock()
 
             // 500 m north: moving again, back to GPS.
             waitUntil("the request to go back to high accuracy", timeoutMs = 240_000) {
-                Tasks.await(fused.setMockLocation(mockFix(51.5052, -0.1246, t0 + 7 * 60_000L)), 10, TimeUnit.SECONDS)
+                pushFix(mockFix(51.5052, -0.1246, t0 + 7 * 60_000L))
                 LocationTrackingService.registeredCadenceForTest == MOVING_CADENCE
             }
         }
@@ -288,7 +294,42 @@ class MainActivityE2ETest {
         }
     }
 
-    /** What goes and what stays (#7621): the points and the last place go, every setting stays. */
+    /**
+     * Over 20,000 km² of trails, as many points as a real map that size has (#8892). Counting it
+     * once took more memory than an app gets on this emulator (192 MB), fog included.
+     */
+    @Test
+    fun aVeryLargeMapOpensAndShowsItsArea() {
+        TrackingPreferences(context).pausedByUser = true
+        val db = AppDatabase.get(context)
+        try {
+            // 380 trails of 143 km next to each other, a point every 143 m as GapFiller leaves them.
+            // Made by SQLite itself: 380,000 inserts from here take minutes.
+            val lonStep = 143.0 / (111_320.0 * Math.cos(Math.toRadians(45.0)))
+            db.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO explored_points (latitude, longitude, radiusMeters, timestamp, startsTrail)
+                WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 379999)
+                SELECT 45.0 + (i / 1000) * ${400.0 / 111_320.0}, 7.0 + (i % 1000) * $lonStep,
+                    ${LocationTrackingService.UNLOCK_RADIUS_METERS}, 0, i % 1000 = 0
+                FROM n
+                """
+            )
+
+            val atLeast = ExploredArea.percentOfLand(20_000e6)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                waitUntil("the area of the large map", timeoutMs = 120_000) {
+                    var shown = ""
+                    scenario.onActivity { shown = it.findViewById<TextView>(R.id.statsText).text.toString() }
+                    (shown.substringBefore('%').toDoubleOrNull() ?: 0.0) >= atLeast
+                }
+            }
+        } finally {
+            db.clearAllTables()
+        }
+    }
+
+    /** What goes and what stays (#7621, #8754): the points, the last place and the map images go, every setting stays. */
     @Test
     fun deletingTheMapAsksFirstAndKeepsTheSettings() {
         val prefs = TrackingPreferences(context)
@@ -301,6 +342,12 @@ class MainActivityE2ETest {
             latitude = 45.0, longitude = 7.0, radiusMeters = 10_000f, timestamp = 0L, startsTrail = true
         )
         runBlocking { dao.insertAll(listOf(point, point.copy(latitude = 46.0))) }
+        // A saved map image of a place that isn't on screen, so the map can't fetch it again meanwhile.
+        val images = SqlTileWriter()
+        val image = MapTileIndex.getTileIndex(19, 1, 1)
+        val source = TileSourceFactory.MAPNIK
+        val expires = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(7)
+        images.saveFile(source, image, byteArrayOf(1, 2, 3).inputStream(), expires) // always answers false; "exists" below checks it
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun shown(): String {
@@ -317,11 +364,13 @@ class MainActivityE2ETest {
             onView(withText(R.string.delete_map_keep)).inRoot(isDialog()).perform(click())
             assertEquals(2, runBlocking { dao.getAll() }.size)
             assertNotNull(prefs.lastFix)
+            assertTrue(images.exists(source, image))
 
             onView(withId(R.id.btnSettings)).perform(click())
             onView(withId(R.id.btnDeleteMap)).inRoot(isDialog()).perform(scrollTo(), click())
             onView(withText(R.string.delete_map_confirm)).inRoot(isDialog()).perform(click())
             waitUntil("the map to empty") { shown().startsWith("00.00000%") }
+            waitUntil("the saved map images to go") { !images.exists(source, image) }
         }
         assertEquals(emptyList<ExploredPoint>(), runBlocking { dao.getAll() })
         assertNull(prefs.lastFix)
@@ -388,6 +437,34 @@ class MainActivityE2ETest {
 
     private fun formatPercent(areaM2: Double) =
         String.format(Locale.US, "%08.5f%%", areaM2 / 148_940_000_000_000.0 * 100.0)
+
+    /**
+     * On a freshly booted emulator Play services can hang, and Android then restarts it. A call from
+     * before that is never answered, so ask again (#8901).
+     */
+    private fun startMockLocations() =
+        waitUntil("Play services to take mock locations", timeoutMs = 180_000) {
+            answers(fused.setMockMode(true), 20)
+        }
+
+    /**
+     * Sends a fix. It gets lost when Play services hangs or restarts, which also ends the mock mode:
+     * callers repeat it until the app has the fix.
+     */
+    private fun pushFix(fix: Location) {
+        if (!answers(fused.setMockLocation(fix), 10)) answers(fused.setMockMode(true), 20)
+    }
+
+    /** False when Play services doesn't answer or went away. Any other error still fails the test. */
+    private fun answers(task: Task<Void>, seconds: Long): Boolean = try {
+        Tasks.await(task, seconds, TimeUnit.SECONDS)
+        true
+    } catch (_: TimeoutException) {
+        false
+    } catch (e: ExecutionException) {
+        if (e.cause !is ApiException) throw e
+        false
+    }
 
     private fun mockFix(lat: Double, lon: Double, timeMs: Long = System.currentTimeMillis()) = Location("fused").apply {
         latitude = lat

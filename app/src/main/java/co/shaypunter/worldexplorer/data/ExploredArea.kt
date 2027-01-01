@@ -1,5 +1,6 @@
 package co.shaypunter.worldexplorer.data
 
+import androidx.collection.MutableLongObjectMap
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -13,14 +14,14 @@ import kotlin.math.sqrt
  * Each circle is rasterised onto a grid of roughly [CELL_METERS]-square cells
  * (rows are a fixed number of metres tall; each row's longitude step widens
  * towards the poles so cells keep about the same area). A cell counts as
- * explored when its centre lies inside a circle. Cells are kept in a set, so
+ * explored when its centre lies inside a circle. Cells are kept in a [CellSet], so
  * new points are added incrementally instead of re-scanning the history.
  *
  * Not thread-safe: feed it from a single coroutine.
  */
 class ExploredArea {
 
-    private val cells = LongHashSet()
+    private val cells = CellSet()
     private var lastId = 0L
 
     val areaMeters2: Double
@@ -61,7 +62,7 @@ class ExploredArea {
             // Columns whose centre ((col + 0.5) cells east) is within the chord.
             val firstCol = ceil((pointEast - halfChord) / CELL_METERS - 0.5).toLong()
             val lastCol = floor((pointEast + halfChord) / CELL_METERS - 0.5).toLong()
-            for (col in firstCol..lastCol) cells.add(cellId(row, col))
+            cells.addRow(row, firstCol, lastCol)
         }
     }
 
@@ -75,8 +76,6 @@ class ExploredArea {
         val cosLat = cos(Math.toRadians(rowLat)).coerceAtLeast(MIN_COS_LAT)
         return CELL_METERS / (METERS_PER_DEGREE_LAT * cosLat)
     }
-
-    private fun cellId(row: Long, col: Long): Long = (row shl 32) xor (col and 0xFFFFFFFFL)
 
     companion object {
         const val CELL_METERS = 50.0
@@ -96,55 +95,45 @@ class ExploredArea {
 }
 
 /**
- * Open-addressing set of longs: no boxing, at most 32 bytes per cell (8-byte
- * slots, load factor up to 1/2, doubled on growth). [EMPTY] marks a free slot;
- * cell ids never reach it (rows stay within about ±400,000).
+ * A set of grid cells, one bit per cell (#8892). The bits sit in blocks of 32 x 32 cells
+ * (1.6 x 1.6 km), and only blocks with an explored cell exist. A 400 m wide trail costs about
+ * a byte per cell or less, in small pieces, so a very large map still fits in an app's memory.
+ * One entry per cell took 16 to 32 bytes, in a single table that had to double in one go.
  */
-internal class LongHashSet {
-    private var keys = emptyTable(INITIAL_CAPACITY)
-    var size = 0
+internal class CellSet {
+    private var blocks = MutableLongObjectMap<IntArray>()
+
+    /** How many cells are in the set. */
+    var size = 0L
         private set
 
-    fun add(key: Long): Boolean {
-        require(key != EMPTY)
-        if ((size + 1) * 2 > keys.size) grow()
-        return insert(keys, key)
+    /** Adds the cells [firstCol]..[lastCol] of [row]; none when [lastCol] is before [firstCol]. */
+    fun addRow(row: Long, firstCol: Long, lastCol: Long) {
+        val rowInBlock = (row and LOW_BITS).toInt()
+        var col = firstCol
+        while (col <= lastCol) {
+            val blockCol = col shr BLOCK_SHIFT
+            val end = minOf(lastCol, (blockCol shl BLOCK_SHIFT) + LOW_BITS)
+            val block = blocks.getOrPut(blockKey(row shr BLOCK_SHIFT, blockCol)) { IntArray(BLOCK_SIZE) }
+            val before = block[rowInBlock]
+            val mask = (-1 shl (col and LOW_BITS).toInt()) and (-1 ushr (LOW_BITS - (end and LOW_BITS)).toInt())
+            block[rowInBlock] = before or mask
+            size += (mask and before.inv()).countOneBits()
+            col = end + 1
+        }
     }
 
     fun clear() {
-        keys = emptyTable(INITIAL_CAPACITY)
-        size = 0
+        // A new map, so the memory of a large one is given back.
+        blocks = MutableLongObjectMap()
+        size = 0L
     }
 
-    private fun insert(table: LongArray, key: Long): Boolean {
-        val mask = table.size - 1
-        var i = mix(key) and mask
-        while (table[i] != EMPTY) {
-            if (table[i] == key) return false
-            i = (i + 1) and mask
-        }
-        table[i] = key
-        size++
-        return true
-    }
-
-    private fun grow() {
-        val old = keys
-        keys = emptyTable(old.size * 2)
-        size = 0
-        for (key in old) if (key != EMPTY) insert(keys, key)
-    }
-
-    private fun mix(key: Long): Int {
-        var h = key * -0x61c8864680b583ebL
-        h = h xor (h ushr 32)
-        return h.toInt()
-    }
+    private fun blockKey(blockRow: Long, blockCol: Long): Long = (blockRow shl 32) xor (blockCol and 0xFFFFFFFFL)
 
     private companion object {
-        const val INITIAL_CAPACITY = 1 shl 12
-        const val EMPTY = Long.MIN_VALUE
-
-        fun emptyTable(capacity: Int) = LongArray(capacity).apply { fill(EMPTY) }
+        const val BLOCK_SHIFT = 5
+        const val BLOCK_SIZE = 1 shl BLOCK_SHIFT
+        const val LOW_BITS = (BLOCK_SIZE - 1).toLong()
     }
 }

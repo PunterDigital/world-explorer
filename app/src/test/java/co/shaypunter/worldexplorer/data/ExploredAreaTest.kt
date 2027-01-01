@@ -6,6 +6,7 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.random.Random
 
 class ExploredAreaTest {
 
@@ -91,12 +92,30 @@ class ExploredAreaTest {
         assertEquals(ExploredArea().update(listOf(point(2, 30.0, 30.0))), onlyNew, 0.0)
     }
 
+    /** The blocks of bits count exactly what a plain set of cells counts, on both sides of 0 (#8892). */
     @Test
-    fun longHashSetGrowsAndDeduplicates() {
-        val set = LongHashSet()
-        for (i in 0 until 100_000L) assertTrue(set.add(i * 7919))
-        for (i in 0 until 100_000L) assertTrue(!set.add(i * 7919))
-        assertEquals(100_000, set.size)
+    fun cellSetMatchesAPlainSet() {
+        val random = Random(8892)
+        val cells = CellSet()
+        val plain = HashSet<Pair<Long, Long>>()
+        repeat(20_000) {
+            val row = random.nextLong(-150, 150)
+            val first = random.nextLong(-300, 300)
+            val last = first + random.nextLong(-2, 90) // -1 and -2: an empty row
+            cells.addRow(row, first, last)
+            for (col in first..last) plain += row to col
+            assertEquals(plain.size.toLong(), cells.size)
+        }
+        cells.clear()
+        assertEquals(0L, cells.size)
+    }
+
+    /** Far more than one entry per cell could hold: 1,000,000 km² is 400 million cells (#8892). */
+    @Test
+    fun aVeryLargeAreaFitsInMemory() {
+        val cells = CellSet()
+        for (row in 0L until 20_000L) cells.addRow(row, 0L, 19_999L)
+        assertEquals(400_000_000L, cells.size)
     }
 
     @Test
