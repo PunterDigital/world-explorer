@@ -2,6 +2,7 @@ package co.shaypunter.worldexplorer.ui
 
 import co.shaypunter.worldexplorer.data.ExploredPoint
 import co.shaypunter.worldexplorer.data.destination
+import co.shaypunter.worldexplorer.data.withTrailStarts
 import co.shaypunter.worldexplorer.location.GapFiller
 import kotlin.math.PI
 import kotlin.math.abs
@@ -15,7 +16,7 @@ class TrailJoinerTest {
 
     @Test
     fun neighboursOnATripAreJoinedInShortSteps() {
-        val trail = TrailJoiner.join(eastwards(0.0, 150.0, 440.0))
+        val trail = join(eastwards(0.0, 150.0, 440.0))
         // 150 m in 2 steps, 290 m in 3, plus the first point.
         assertEquals(6, trail.size)
         assertEquals("only the first point is unjoined", listOf(0), unjoined(trail))
@@ -35,7 +36,7 @@ class TrailJoinerTest {
     @Test
     fun everyRecordedPointStaysWhereItWas() {
         val points = eastwards(0.0, 60.0, 360.0, 5_000.0, 5_450.0)
-        val trail = TrailJoiner.join(points)
+        val trail = join(points)
         for (p in points) {
             val x = FogIndex.mercatorX(p.longitude)
             val y = FogIndex.mercatorY(p.latitude)
@@ -57,28 +58,28 @@ class TrailJoinerTest {
             points += fix
             last = fix
         }
-        assertEquals(listOf(0), unjoined(TrailJoiner.join(points)))
+        assertEquals(listOf(0), unjoined(join(points)))
     }
 
     @Test
     fun separateTripsStaySeparate() {
         val a = at(0.0, 1, 0L)
         // Close by, but more than five minutes later.
-        assertEquals(listOf(0, 1), unjoined(TrailJoiner.join(listOf(a, at(100.0, 2, GapFiller.MAX_TIME_MS + 1)))))
+        assertEquals(listOf(0, 1), unjoined(join(listOf(a, at(100.0, 2, GapFiller.MAX_TIME_MS + 1)))))
         // The clock went back.
-        assertEquals(listOf(0, 1), unjoined(TrailJoiner.join(listOf(a.copy(timestamp = 1_000L), at(100.0, 2, 0L)))))
+        assertEquals(listOf(0, 1), unjoined(join(listOf(a.copy(timestamp = 1_000L), at(100.0, 2, 0L)))))
         // Soon after, but too far: the way there was already explored, or a flight.
-        assertEquals(listOf(0, 1), unjoined(TrailJoiner.join(listOf(a, at(TrailJoiner.MAX_JOIN_M + 5, 2, 1_000L)))))
+        assertEquals(listOf(0, 1), unjoined(join(listOf(a, at(TrailJoiner.MAX_JOIN_M + 5, 2, 1_000L)))))
         // Just within both limits.
-        val joined = TrailJoiner.join(listOf(a, at(TrailJoiner.MAX_JOIN_M - 5, 2, GapFiller.MAX_TIME_MS)))
+        val joined = join(listOf(a, at(TrailJoiner.MAX_JOIN_M - 5, 2, GapFiller.MAX_TIME_MS)))
         assertEquals(listOf(0), unjoined(joined))
     }
 
     @Test
     fun joinsTheShortWayAcrossTheAntimeridian() {
-        val west = ExploredPoint(1, 0.0, 179.999, 200f, 0L)
-        val east = ExploredPoint(2, 0.0, -179.999, 200f, 1_000L)
-        val trail = TrailJoiner.join(listOf(west, east))
+        val west = ExploredPoint(1, 0.0, 179.999, 200f, 0L, startsTrail = true)
+        val east = ExploredPoint(2, 0.0, -179.999, 200f, 1_000L, startsTrail = false)
+        val trail = join(listOf(west, east))
         assertEquals(listOf(0), unjoined(trail))
         for (i in 0 until trail.size) {
             assertTrue("x ${trail.x[i]}", trail.x[i] >= 0.0 && trail.x[i] < 1.0)
@@ -98,6 +99,8 @@ class TrailJoinerTest {
         assertTrue(scene.recent.maxLink > 0.0)
     }
 
+    private fun join(points: List<ExploredPoint>) = TrailJoiner.join(points.withTrailStarts())
+
     private fun unjoined(trail: TrailJoiner.Trail) = 
         (0 until trail.size).filter { !trail.filler[it] && trail.linkDx[it].isNaN() }
 
@@ -105,11 +108,11 @@ class TrailJoinerTest {
         hypot(dx, dy) * 2 * PI * 6_378_137.0 * cos(Math.toRadians(LAT))
 
     private fun eastwards(vararg metres: Double) =
-        metres.mapIndexed { i, m -> at(m, i + 1L, i * 30_000L) }
+        metres.mapIndexed { i, m -> at(m, i + 1L, i * 30_000L) }.withTrailStarts()
 
     private fun at(metresEast: Double, id: Long, time: Long): ExploredPoint {
         val (lat, lon) = destination(LAT, -0.12, 90.0, metresEast)
-        return ExploredPoint(id, lat, lon, 200f, time)
+        return ExploredPoint(id, lat, lon, 200f, time, startsTrail = false)
     }
 
     private companion object {

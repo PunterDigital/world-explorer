@@ -36,6 +36,7 @@ class ExploredArea {
         // Walk back from the end to find the first unseen point.
         var start = points.size
         while (start > 0 && points[start - 1].id > lastId) start--
+        if (start == 0) reset()
         for (i in start until points.size) {
             val p = points[i]
             add(p.latitude, p.longitude, p.radiusMeters.toDouble())

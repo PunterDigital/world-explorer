@@ -13,7 +13,7 @@ class TrailSmootherTest {
         // East along y = 0 every 50 m, with one 8 m GPS bump in the middle.
         val pts = trail((0..6).map { x -> xy(x * 50.0, if (x == 3) 8.0 else 0.0) })
 
-        val result = TrailSmoother.smooth(pts, smoothedUpToId = 0)
+        val result = TrailSmoother.smooth(pts.withTrailStarts(), smoothedUpToId = 0)
 
         assertEquals(listOf(4L), result.updates.map { it.id })
         assertEquals(0.0, northMeters(result.updates.single()), 0.1)
@@ -26,7 +26,7 @@ class TrailSmootherTest {
             (0..5).map { x -> xy(x * 20.0, 0.0) } + (1..5).map { y -> xy(100.0, y * 20.0) }
         )
 
-        val result = TrailSmoother.smooth(pts, smoothedUpToId = 0)
+        val result = TrailSmoother.smooth(pts.withTrailStarts(), smoothedUpToId = 0)
 
         assertTrue("corner points moved: ${result.updates}", result.updates.isEmpty())
     }
@@ -41,11 +41,11 @@ class TrailSmootherTest {
             }
         )
 
-        val first = TrailSmoother.smooth(pts, smoothedUpToId = 0)
+        val first = TrailSmoother.smooth(pts.withTrailStarts(), smoothedUpToId = 0)
         assertTrue(first.updates.isNotEmpty())
         val afterFirst = apply(pts, first.updates)
 
-        val second = TrailSmoother.smooth(afterFirst, first.smoothedUpToId)
+        val second = TrailSmoother.smooth(afterFirst.withTrailStarts(), first.smoothedUpToId)
 
         assertTrue(second.updates.isEmpty())
         assertEquals(first.smoothedUpToId, second.smoothedUpToId)
@@ -61,7 +61,7 @@ class TrailSmootherTest {
         val pts = trail(tripA, startMs = 0) +
             trail(tripB, startMs = 10 * 60_000L, firstId = 6)
 
-        val result = TrailSmoother.smooth(pts, smoothedUpToId = 0)
+        val result = TrailSmoother.smooth(pts.withTrailStarts(), smoothedUpToId = 0)
 
         // Only the middle of each trip has two neighbours either side, and
         // both are already straight, so nothing moves.
@@ -75,14 +75,14 @@ class TrailSmootherTest {
         // two following fixes yet, so it can't be smoothed or marked done.
         val firstHalf = trail(straight.take(7).mapIndexed { i, p -> if (i == 5) bump(p) else p })
 
-        val first = TrailSmoother.smooth(firstHalf, smoothedUpToId = 0)
+        val first = TrailSmoother.smooth(firstHalf.withTrailStarts(), smoothedUpToId = 0)
         assertTrue(first.updates.none { it.id >= 6 })
         assertEquals(5L, first.smoothedUpToId) // ids 6 and 7 still pending
 
         // More fixes arrive on the same trip.
         val more = apply(firstHalf, first.updates) +
             trail(straight.drop(7), startMs = 7 * 1_000L, firstId = 8)
-        val second = TrailSmoother.smooth(more, first.smoothedUpToId)
+        val second = TrailSmoother.smooth(more.withTrailStarts(), first.smoothedUpToId)
 
         assertTrue(second.updates.all { it.id in 6L..8L })
         val bumped = second.updates.single { it.id == 6L }
@@ -99,7 +99,7 @@ class TrailSmootherTest {
             firstId = 6
         )
 
-        val result = TrailSmoother.smooth(tripA + tripB, smoothedUpToId = 0)
+        val result = TrailSmoother.smooth((tripA + tripB).withTrailStarts(), smoothedUpToId = 0)
 
         // Trip A is over, so all of it is final, including its last two
         // points. Trip B's first two points can never have two earlier
@@ -125,11 +125,11 @@ class TrailSmootherTest {
             offsets += xy(x, y)
             times += t
         }
-        val pts = trail(offsets).mapIndexed { i, p -> p.copy(timestamp = times[i]) }
+        val pts = trail(offsets).mapIndexed { i, p -> p.copy(timestamp = times[i]) }.withTrailStarts()
 
         var smoothedSomething = false
         for (watermark in 0L..pts.size + 2L) {
-            val full = TrailSmoother.smooth(pts, watermark)
+            val full = TrailSmoother.smooth(pts.withTrailStarts(), watermark)
             val window = smoothingWindow(pts, watermark)
             assertEquals("watermark $watermark", full, TrailSmoother.smooth(window, watermark))
             assertTrue(full.updates.all { it.id > watermark })
@@ -162,7 +162,8 @@ class TrailSmootherTest {
                 latitude = ORIGIN_LAT + o.y / M_PER_DEG,
                 longitude = ORIGIN_LON + o.x / (M_PER_DEG * cos(Math.toRadians(ORIGIN_LAT))),
                 radiusMeters = 200f,
-                timestamp = startMs + i * 1_000L
+                timestamp = startMs + i * 1_000L,
+                startsTrail = false
             )
         }
 

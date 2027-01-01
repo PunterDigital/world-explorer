@@ -185,14 +185,14 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   sync` after `pm grant` before `adb reboot`, or the grants are lost.
 - Trail smoothing (`data/TrailSmoother`) runs on every app open but only
   touches points after the `smoothedUpToId` watermark in prefs, and never
-  across trip boundaries (> 5 min gap). Projection isn't idempotent on curves,
+  across trip boundaries (`startsTrail`). Projection isn't idempotent on curves,
   so never re-smooth old points. It reads only the points after the watermark
   plus the `WINDOW_RADIUS` before it (`getSmoothingWindow`, which gives the
   same result as the whole history: `TrailSmootherTest` checks every watermark).
 - The UI's point list (`data/PointsFeed`, #5676) reads the table once per app
   open, then only the rows after the last id it has (`observeMaxId` +
-  `getAfter`), and appends them. Smoothing, the only in-place update, runs in
-  `MainViewModel` before that first read. Anything new that changes existing
+  `getFrom`), and appends them. Smoothing and dropping old times, the only
+  in-place updates, run in `MainViewModel` before that first read. Anything new that changes existing
   rows while the app is open won't reach the map unless the feed re-reads.
   The service writes a fix and its gap fill in one transaction
   (`recordAllIfNew`): one table invalidation per fix, not one per point.
@@ -205,7 +205,7 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   one `drawLines`. Below `DOT_RADIUS_PX` (32 px) it draws one round
   dot per pixel-sized cell in a single `drawPoints`.
   Trails are joined for drawing only (`ui/TrailJoiner`, #6140): consecutive
-  points up to 5 min and 500 m apart. Filler points every 100 m close up the dots;
+  points up to 5 min (`startsTrail`) and 500 m apart. Filler points every 100 m close up the dots;
   the strokes skip them. A longer step isn't joined, because it
   means the points between were deduped on an already explored road, and a
   straight line would cut the corner.
@@ -269,6 +269,11 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   named without the API level because it's a required check (#2711).
 - Managed-device runs flake on a cold emulator: `setMockMode` can still time
   out after 60 s, and the 10,000-point % test can ANR. Rerun before debugging.
+- Times (#7621): on each app open, points older than 30 days keep only their day (midnight UTC), for good. So nothing may
+  work out trails from `timestamp`: each point has `startsTrail`, set when it's recorded (and by the 1 → 2 migration, from
+  the times that were still exact). Nothing is ever deleted by itself (Shay, Dec 28). "Delete my explored map" in the
+  settings dialog deletes every point and the last fix; settings, tracking and the map images on the phone stay. Ids aren't
+  used twice, which is how `PointsFeed`, `FogIndexBuilder` and `ExploredArea` notice that the map was deleted.
 - "% explored" is the area of the *union* of the circles (`data/ExploredArea`):
   each circle is rasterised onto ~50 m equal-area cells kept in a primitive
   long hash set, and new points are added incrementally. Don't go back to

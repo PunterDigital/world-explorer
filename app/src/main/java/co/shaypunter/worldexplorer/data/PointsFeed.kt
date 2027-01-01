@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.flow
  * appends them. A later collection (the screen coming back) carries on from
  * the list it already has.
  *
- * Points are only ever appended while the app is open: trail smoothing, the
- * one in-place update, runs before the first read (see MainViewModel). If
- * rows go away (the data was cleared), the list is read again in full.
+ * Points are only ever appended while the app is open: the in-place updates
+ * (trail smoothing, dropping old times) run before the first read (see
+ * MainViewModel). If rows go away (the map was deleted), the list is read
+ * again in full, also when new points came in straight after.
  *
  * Collect from one coroutine at a time.
  */
@@ -28,12 +29,16 @@ class PointsFeed(private val dao: ExploredPointDao) {
             val newest = max ?: 0L
             val next = when {
                 newest == lastId -> return@collect
-                newest > lastId -> {
-                    val added = dao.getAfter(lastId)
-                    if (added.isEmpty()) return@collect
-                    ArrayList<ExploredPoint>(current.size + added.size).apply {
-                        addAll(current)
-                        addAll(added)
+                newest > lastId && lastId > 0L -> {
+                    // Ids are never used twice, so the last point still being there means the rest is.
+                    val rows = dao.getFrom(lastId)
+                    if (rows.firstOrNull()?.id != lastId) {
+                        dao.getAll()
+                    } else {
+                        ArrayList<ExploredPoint>(current.size + rows.size - 1).apply {
+                            addAll(current)
+                            addAll(rows.subList(1, rows.size))
+                        }
                     }
                 }
                 else -> dao.getAll()

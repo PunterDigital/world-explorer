@@ -85,6 +85,10 @@ class ExploredAreaTest {
 
         val afterWipe = area.update(listOf(point(1, 10.0, 10.0)))
         assertEquals(ExploredArea().update(listOf(point(1, 10.0, 10.0))), afterWipe, 0.0)
+
+        // Deleted with a new point straight after: the empty list in between can be skipped (#7621).
+        val onlyNew = area.update(listOf(point(2, 30.0, 30.0)))
+        assertEquals(ExploredArea().update(listOf(point(2, 30.0, 30.0))), onlyNew, 0.0)
     }
 
     @Test
@@ -116,5 +120,5 @@ class ExploredAreaTest {
         lon + meters / (111_320.0 * cos(Math.toRadians(lat)))
 
     private fun point(id: Long, lat: Double, lon: Double) =
-        ExploredPoint(id = id, latitude = lat, longitude = lon, radiusMeters = r.toFloat(), timestamp = id)
+        ExploredPoint(id = id, latitude = lat, longitude = lon, radiusMeters = r.toFloat(), timestamp = id, startsTrail = false)
 }

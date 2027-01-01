@@ -331,6 +331,12 @@ class MainActivity : AppCompatActivity() {
                         binding.mapView.postInvalidate()
                     }
                 }
+                launch {
+                    viewModel.mapDeleted.collect { deleted ->
+                        val text = if (deleted) R.string.delete_map_done else R.string.delete_map_failed
+                        Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                    }
+                }
                 launch { updateViewModel.state.collect(::showUpdateState) }
                 launch { updateViewModel.events.collect(::onUpdateEvent) }
                 launch {
@@ -458,11 +464,24 @@ class MainActivity : AppCompatActivity() {
         }
         dialogBinding.versionText.text =
             getString(R.string.settings_version, updateViewModel.installedVersion)
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.settings)
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.settings_done, null)
             .setNeutralButton(R.string.settings_check_now) { _, _ -> updateViewModel.checkNow() }
+            .show()
+        dialogBinding.btnDeleteMap.setOnClickListener {
+            dialog.dismiss()
+            confirmDeleteMap()
+        }
+    }
+
+    private fun confirmDeleteMap() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete_map_title)
+            .setMessage(R.string.delete_map_message)
+            .setPositiveButton(R.string.delete_map_confirm) { _, _ -> viewModel.deleteExploredMap() }
+            .setNegativeButton(R.string.delete_map_keep, null)
             .show()
     }
 

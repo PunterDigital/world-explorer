@@ -14,7 +14,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import co.shaypunter.worldexplorer.assumeEmulator
+import co.shaypunter.worldexplorer.data.DAY_MS
 import co.shaypunter.worldexplorer.data.ExploredPoint
+import co.shaypunter.worldexplorer.data.withTrailStarts
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.cos
@@ -100,7 +102,7 @@ class FogOverlayTest {
     fun aDriveIsOneSmoothRibbon() {
         // A fix every 30 s, 290 m apart: just too close for GapFiller to add
         // points, so the widest spacing a trail can have.
-        val drive = (0..12).map { point(it + 1L, (it - 6) * 290.0, 0.0, it * 30_000L) }
+        val drive = (0..12).map { point(it + 1L, (it - 6) * 290.0, 0.0, it * 30_000L) }.withTrailStarts()
         val fog = FogOverlay().apply { setPoints(drive) }
         for (zoom in listOf(17.0, 15.0, 14.0, 12.0, 11.0)) {
             val bitmap = render(fog, zoom)
@@ -132,9 +134,25 @@ class FogOverlayTest {
             "a kilometre apart" to listOf(point(1, -500.0, 0.0, 0L), point(2, 500.0, 0.0, 30_000L))
         )
         for ((name, points) in cases) {
-            val bitmap = render(FogOverlay().apply { setPoints(points) }, 14.0)
+            val bitmap = render(FogOverlay().apply { setPoints(points.withTrailStarts()) }, 14.0)
             assertTrue("$name: joined", !isClear(bitmap, pixelOf(0.0, 0.0)))
             assertTrue("$name: no circle", isClear(bitmap, pixelOf(if (name.startsWith("ten")) 240.0 else 500.0, 0.0)))
+        }
+    }
+
+    /** Ten trips that cross each other, before and after their times become days (#7621). */
+    @Test
+    fun theMapLooksTheSameWithoutTheExactTimes() {
+        val exact = points.take(2_000)
+            .map { it.copy(timestamp = it.timestamp + (it.id / 200) * 3 * DAY_MS) }.withTrailStarts()
+        assertEquals(11, exact.count { it.startsTrail })
+        val daysOnly = exact.map { it.copy(timestamp = it.timestamp - it.timestamp % DAY_MS) }
+        for (zoom in listOf(16.0, 14.0, 12.0)) {
+            val before = render(FogOverlay().apply { setPoints(exact) }, zoom)
+            val after = render(FogOverlay().apply { setPoints(daysOnly) }, zoom)
+            save(before, "times-before-z${zoom.toInt()}.png")
+            save(after, "times-after-z${zoom.toInt()}.png")
+            assertTrue("zoom $zoom: the map changed", before.sameAs(after))
         }
     }
 
@@ -235,7 +253,7 @@ class FogOverlayTest {
     /** A point the given metres from the map's centre. */
     private fun point(id: Long, east: Double, south: Double, time: Long): ExploredPoint {
         val at = position(east, south)
-        return ExploredPoint(id, at.latitude, at.longitude, RADIUS_M.toFloat(), time)
+        return ExploredPoint(id, at.latitude, at.longitude, RADIUS_M.toFloat(), time, startsTrail = false)
     }
 
     private fun position(east: Double, south: Double) = GeoPoint(
@@ -287,7 +305,7 @@ class FogOverlayTest {
             lon += step * sin(bearing) / (111_320.0 * cos(Math.toRadians(lat)))
             // Keep it within ~6 km of the centre so zoom 12 shows all of it.
             if (abs(lat - CENTER_LAT) > 0.05 || abs(lon - CENTER_LON) > 0.08) bearing += Math.PI
-            ExploredPoint(id = id.toLong(), latitude = lat, longitude = lon, radiusMeters = 200f, timestamp = id * 1_000L)
+            ExploredPoint(id = id.toLong(), latitude = lat, longitude = lon, radiusMeters = 200f, timestamp = id * 1_000L, startsTrail = id == 1)
         }
     }
 
