@@ -76,7 +76,12 @@ public: only install World Explorer APKs from this repo's Releases.
 ## Privacy
 
 Your explored area is stored on your phone. World Explorer has no account and no
-server of its own, and no analytics. Three things do use the network:
+server of its own, and no analytics. After 30 days a place keeps only the day you
+were there, not the time. Nothing is deleted by itself: *Delete my explored map*,
+behind the gear button, deletes all of it, which can't be undone. Map images that
+are already on your phone stay until they're replaced.
+
+Three things do use the network:
 
 - **The map images** come from OpenStreetMap. Each request names the piece of map
   it's for, so OpenStreetMap's servers see your IP address and the area you're

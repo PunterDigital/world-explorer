@@ -1,5 +1,6 @@
 package co.shaypunter.worldexplorer.location
 
+import co.shaypunter.worldexplorer.data.MAX_TRAIL_GAP_MS
 import co.shaypunter.worldexplorer.data.haversineMeters
 import co.shaypunter.worldexplorer.data.shortestLonDelta
 import co.shaypunter.worldexplorer.data.wrapLongitude
@@ -30,7 +31,7 @@ object GapFiller {
     // hours later; without this gate, a stale prefs entry from yesterday
     // could become the "previous fix" and we'd paint a straight line
     // across a winding day-long path.
-    const val MAX_TIME_MS = 5L * 60L * 1000L
+    const val MAX_TIME_MS = MAX_TRAIL_GAP_MS
 
     /**
      * Evenly spaced points strictly between the previous fix and the current

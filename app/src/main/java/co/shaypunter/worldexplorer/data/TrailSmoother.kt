@@ -14,9 +14,9 @@ import kotlin.math.sqrt
  *
  * Projection isn't idempotent on curves (each pass pulls a bend a little
  * straighter), so every point is smoothed at most once: callers keep a
- * watermark ([Result.smoothedUpToId]) and pass it back next time. Points
- * separated by more than [maxGapMs] belong to different trips and are never
- * used to smooth each other.
+ * watermark ([Result.smoothedUpToId]) and pass it back next time. Points of
+ * different trips ([ExploredPoint.startsTrail]) are never used to smooth each
+ * other.
  *
  * Pure Kotlin (no Android APIs) so it runs in JVM unit tests.
  */
@@ -46,8 +46,7 @@ object TrailSmoother {
         windowRadius: Int = WINDOW_RADIUS,
         minDeltaMeters: Double = 1.0,
         maxDeltaMeters: Double = 80.0,
-        maxTurnDegrees: Double = 30.0,
-        maxGapMs: Long = 5L * 60L * 1000L
+        maxTurnDegrees: Double = 30.0
     ): Result {
         val n = points.size
         if (n == 0) return Result(emptyList(), smoothedUpToId)
@@ -55,12 +54,12 @@ object TrailSmoother {
         // tripStart[i] / tripEnd[i]: the first / last index of point i's trip.
         val tripStart = IntArray(n)
         for (i in 1 until n) {
-            tripStart[i] = if (isBoundary(points[i - 1], points[i], maxGapMs)) i else tripStart[i - 1]
+            tripStart[i] = if (points[i].startsTrail) i else tripStart[i - 1]
         }
         val tripEnd = IntArray(n)
         tripEnd[n - 1] = n - 1
         for (i in n - 2 downTo 0) {
-            tripEnd[i] = if (isBoundary(points[i], points[i + 1], maxGapMs)) i else tripEnd[i + 1]
+            tripEnd[i] = if (points[i + 1].startsTrail) i else tripEnd[i + 1]
         }
 
         // Points in the last trip that could still get their following
@@ -89,11 +88,6 @@ object TrailSmoother {
 
         val watermark = if (firstPending > 0) points[firstPending - 1].id else smoothedUpToId
         return Result(updates, maxOf(smoothedUpToId, watermark))
-    }
-
-    private fun isBoundary(prev: ExploredPoint, next: ExploredPoint, maxGapMs: Long): Boolean {
-        val gap = next.timestamp - prev.timestamp
-        return gap < 0 || gap > maxGapMs
     }
 
     /** Angle between the a→p and p→b directions, in degrees (0 = straight on). */

@@ -15,7 +15,8 @@ class ExploredRepository(private val db: AppDatabase) {
 
     /**
      * Insert a point only if no point already exists within `dedupRadiusMeters`.
-     * Returns true if the point was inserted.
+     * Returns true if the point was inserted. Only the tracking service records
+     * points, one fix at a time, so the newest row is the one before this.
      */
     suspend fun recordIfNew(
         latitude: Double,
@@ -34,7 +35,8 @@ class ExploredRepository(private val db: AppDatabase) {
                 latitude = latitude,
                 longitude = longitude,
                 radiusMeters = radiusMeters,
-                timestamp = timestamp
+                timestamp = timestamp,
+                startsTrail = startsTrail(dao.newestTimestamp(), timestamp)
             )
         )
         return true
@@ -67,6 +69,19 @@ class ExploredRepository(private val db: AppDatabase) {
         val result = TrailSmoother.smooth(window, smoothedUpToId)
         if (result.updates.isNotEmpty()) dao.updateAll(result.updates)
         return result.smoothedUpToId
+    }
+
+    /**
+     * Drops the time of day of points older than [EXACT_TIME_MS] (#7621). Nothing uses it: trails go
+     * by [ExploredPoint.startsTrail].
+     */
+    suspend fun forgetOldTimes(now: Long): Int = dao.keepOnlyTheDayBefore(now - EXACT_TIME_MS)
+
+    /** Deletes the whole explored map. It can't be undone. */
+    suspend fun deleteAll() {
+        dao.deleteAll()
+        // The newest points can still sit in the write-ahead log next to the database: empty it.
+        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
     }
 
     suspend fun maxId(): Long = dao.maxId() ?: 0L
