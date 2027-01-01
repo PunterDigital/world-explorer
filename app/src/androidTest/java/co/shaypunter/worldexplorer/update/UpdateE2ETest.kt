@@ -2,6 +2,7 @@ package co.shaypunter.worldexplorer.update
 
 import android.Manifest
 import android.app.Activity
+import android.app.Application
 import android.app.Instrumentation
 import android.content.ComponentName
 import android.content.Context
@@ -41,6 +42,9 @@ import java.io.File
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,7 +145,7 @@ class UpdateE2ETest {
         }
         server.feedJson = server.release(newer, sha256 = sha256)
 
-        val release = AppUpdater(context).fetchLatestRelease()!!
+        val release = AppUpdater(context).fetchLatestRelease()
         assertEquals(server.signature, release.signature)
         prefs.latestRelease = release
         assertEquals("kept across restarts", release, prefs.latestRelease)
@@ -164,6 +168,31 @@ class UpdateE2ETest {
             waitUntil("the launch check") { server.requests.isNotEmpty() && prefs.lastCheckAt != null }
             Thread.sleep(1_000)
             assertFalse(chipShown(scenario))
+        }
+    }
+
+    /** No release, no APK and a refused link all say "couldn't check", never "up to date" (#7627). */
+    @Test
+    fun anAnswerThatCannotBeUsedIsAFailedCheck() {
+        server.feedJson = server.release(newer)
+        val found = parseLatestRelease(server.feedJson!!, allowInsecureUrls = true)
+        val refused = server.feedJson!!.replace("http://127.0.0.1", "https://example.com")
+        val answers = listOf(null, "not json", """{"tag_name": "$newer", "assets": []}""", refused)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        for (answer in answers) {
+            prefs.clear()
+            prefs.latestRelease = found
+            server.feedJson = answer
+            val viewModel = UpdateViewModel(app)
+            viewModel.checkNow()
+            val event = runBlocking { withTimeout(20_000) { viewModel.events.first() } }
+            assertEquals(
+                "for $answer",
+                UpdateEvent.Message(context.getString(R.string.update_check_failed)),
+                event
+            )
+            assertEquals("the release found earlier stays", found, prefs.latestRelease)
+            assertNull("the next launch asks again", prefs.lastCheckAt)
         }
     }
 
@@ -197,6 +226,8 @@ class UpdateE2ETest {
             onView(withId(R.id.btnSettings)).perform(click())
             onView(withId(R.id.versionText)).inRoot(isDialog())
                 .check(matches(withText("Version ${BuildConfig.VERSION_NAME}")))
+            onView(withId(R.id.mapSourceText)).inRoot(isDialog())
+                .check(matches(withSubstring("OpenStreetMap")))
             onView(withId(R.id.backupText)).inRoot(isDialog())
                 .check(matches(withSubstring("end-to-end encrypted")))
             onView(withId(R.id.switchUpdateChecks)).inRoot(isDialog())

@@ -1,5 +1,6 @@
 package co.shaypunter.worldexplorer.update
 
+import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import org.json.JSONException
@@ -19,6 +20,9 @@ data class ReleaseInfo(
     /** Our signature (Base64) from [signatureUrl], once fetched (#7606). */
     val signature: String? = null
 )
+
+/** The feed answered, but nothing in it says what the newest version is or where to get it (#7627). */
+class UnusableReleaseException(message: String) : IOException(message)
 
 /** One file attached to a release. */
 data class ReleaseAsset(
@@ -91,18 +95,21 @@ fun sha256FromDigest(digest: String?): String? {
 
 /**
  * Reads GitHub's "latest release" JSON (`GET /repos/{owner}/{repo}/releases/latest`).
- * Returns null for drafts, pre-releases, tags that aren't versions, releases
- * without a usable APK and anything that isn't valid JSON.
+ * Whether it's newer than the installed version is the caller's question. Drafts,
+ * pre-releases, tags that aren't versions, releases without a usable APK and
+ * anything that isn't valid JSON throw: they don't mean "up to date".
  */
-fun parseLatestRelease(json: String, allowInsecureUrls: Boolean = false): ReleaseInfo? {
+@Throws(UnusableReleaseException::class)
+fun parseLatestRelease(json: String, allowInsecureUrls: Boolean = false): ReleaseInfo {
+    fun unusable(why: String): Nothing = throw UnusableReleaseException(why)
     return try {
         val root = JSONObject(json)
-        if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
+        if (root.optBoolean("draft") || root.optBoolean("prerelease")) unusable("the release isn't published")
         val tag = root.optString("tag_name")
-        if (Version.parse(tag) == null) return null
+        if (Version.parse(tag) == null) unusable("the release has no version")
         val version = tag.removePrefix("v").removePrefix("V")
 
-        val assetsJson = root.optJSONArray("assets") ?: return null
+        val assetsJson = root.optJSONArray("assets") ?: unusable("the release has no files")
         val assets = (0 until assetsJson.length()).mapNotNull { i ->
             val a = assetsJson.optJSONObject(i) ?: return@mapNotNull null
             ReleaseAsset(
@@ -114,8 +121,8 @@ fun parseLatestRelease(json: String, allowInsecureUrls: Boolean = false): Releas
                 digest = a.optStringOrNull("digest")
             )
         }
-        val apk = pickApkAsset(assets, version) ?: return null
-        if (!isAllowedApkUrl(apk.url, allowInsecureUrls)) return null
+        val apk = pickApkAsset(assets, version) ?: unusable("v$version has no APK")
+        if (!isAllowedApkUrl(apk.url, allowInsecureUrls)) unusable("refused the download link of v$version")
         val signature = assets.firstOrNull { it.name == "${apk.name}.sig" }
 
         ReleaseInfo(
@@ -127,7 +134,7 @@ fun parseLatestRelease(json: String, allowInsecureUrls: Boolean = false): Releas
             signatureUrl = signature?.url?.takeIf { isAllowedApkUrl(it, allowInsecureUrls) }
         )
     } catch (_: JSONException) {
-        null
+        unusable("the answer isn't valid JSON")
     }
 }
 

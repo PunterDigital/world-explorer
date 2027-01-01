@@ -102,8 +102,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 fetch()
             } catch (e: IOException) {
-                // Offline or GitHub unreachable: try again on the next launch.
-                Log.i(TAG, "Update check failed: ${e.message}")
+                // Offline, GitHub unreachable or an answer we can't use: try again on the next launch.
+                logUpdateProblem("Update check failed: ${e.message}")
             }
         }
     }
@@ -114,13 +114,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             val app = getApplication<Application>()
             val text = try {
                 val release = fetch()
-                if (release != null && isNewerVersion(release.version, installedVersion)) {
+                if (isNewerVersion(release.version, installedVersion)) {
                     app.getString(R.string.update_check_found, release.version)
                 } else {
                     app.getString(R.string.update_check_up_to_date, installedVersion)
                 }
             } catch (e: IOException) {
-                Log.i(TAG, "Update check failed: ${e.message}")
+                logUpdateProblem("Update check failed: ${e.message}")
                 app.getString(R.string.update_check_failed)
             }
             _events.send(UpdateEvent.Message(text))
@@ -186,7 +186,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.IO) { updater.startDownload(release, wifiOnly = background) }
             } catch (e: Exception) {
                 // DownloadManager disabled, storage unavailable, bad URL…
-                Log.w(TAG, "Couldn't start the download", e)
+                logUpdateProblem("Couldn't start the download", e)
                 if (background) {
                     prefs.autoDownloadSkippedVersion = release.version
                 } else {
@@ -195,7 +195,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 showCachedRelease()
                 return@launch
             }
-            Log.i(TAG, "Downloading v${release.version} (download $id, background=$background)")
+            Log.i(UPDATE_LOG_TAG, "Downloading v${release.version} (download $id, background=$background)")
             prefs.downloadId = id
             prefs.downloadVersion = release.version
             prefs.downloadBackground = background
@@ -233,12 +233,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         } catch (e: ApkChangedException) {
             discard(release, e.message ?: "APK changed after it was checked")
         } catch (e: IOException) {
-            Log.w(TAG, "Install session failed, opening the installer instead", e)
+            logUpdateProblem("Install session failed, opening the installer instead", e)
             _events.send(UpdateEvent.OpenInstaller(file))
         }
     }
 
-    private suspend fun fetch(): ReleaseInfo? {
+    /** On a failure the release found earlier stays offered, and the next launch asks again. */
+    private suspend fun fetch(): ReleaseInfo {
         val release = withContext(Dispatchers.IO) { updater.fetchLatestRelease() }
         prefs.latestRelease = release
         prefs.lastCheckAt = System.currentTimeMillis()
@@ -277,13 +278,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                         delay(POLL_MS)
                     }
                     is DownloadProgress.Done -> {
-                        Log.i(TAG, "Downloaded v${release.version} to ${progress.file}")
+                        Log.i(UPDATE_LOG_TAG, "Downloaded v${release.version} to ${progress.file}")
                         // Into app-private storage before anything looks at it: other
                         // apps can write to the download folder on Android 7-10.
                         val file = try {
                             withContext(Dispatchers.IO) { updater.takeDownload(downloadId, progress.file, release) }
                         } catch (e: IOException) {
-                            Log.w(TAG, "Couldn't copy the download", e)
+                            logUpdateProblem("Couldn't copy the download", e)
                             val wasBackground = prefs.downloadBackground
                             forgetDownload(downloadId)
                             withContext(Dispatchers.IO) { updater.deleteDownloads() }
@@ -301,7 +302,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                         return@launch
                     }
                     is DownloadProgress.Failed -> {
-                        Log.w(TAG, "Download failed, reason ${progress.reason}")
+                        logUpdateProblem("Download failed, reason ${progress.reason}")
                         val wasBackground = prefs.downloadBackground
                         forgetDownload(downloadId)
                         if (!wasBackground) {
@@ -328,7 +329,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Deletes a rejected download and says why; a rejected version isn't fetched again by itself. */
     private suspend fun discard(release: ReleaseInfo, problem: String) {
-        Log.w(TAG, "Rejected the downloaded APK: $problem")
+        logUpdateProblem("Rejected the downloaded APK: $problem")
         // Never fetch a rejected version again by itself.
         if (prefs.autoDownload) prefs.autoDownloadSkippedVersion = release.version
         prefs.downloadId?.let { forgetDownload(it) }
@@ -349,7 +350,6 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private companion object {
-        const val TAG = "AppUpdate"
         const val POLL_MS = 500L
     }
 }
