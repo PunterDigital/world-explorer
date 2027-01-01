@@ -19,7 +19,7 @@
     <string name="no_location_yet">No location fix yet — give it a moment.</string>
 
     <string name="permission_needed_title">Location needed</string>
-    <string name="permission_needed_message">World Explorer needs your location to reveal the world as you travel. Grant location permission in Settings to continue.</string>
+    <string name="permission_needed_message">World Explorer needs your location to reveal the world as you travel. Grant location permission in Settings to continue. Your explored map stays on your phone. The map images come from OpenStreetMap, which can see the area you’re viewing.</string>
     <string name="open_settings">Open settings</string>
 
     <string name="background_location_title">Keep exploring in the background</string>
@@ -38,6 +38,7 @@
     <string name="settings_update_checks_summary">Once a day when you open the app, World Explorer asks GitHub for a newer release.</string>
     <string name="settings_auto_download">Download updates automatically</string>
     <string name="settings_auto_download_summary">On Wi‑Fi, a new release downloads in the background. When it’s ready the chip says “Install”: one tap installs it.</string>
+    <string name="settings_map_source">The map images come from OpenStreetMap, which can see the area you’re viewing. Your explored map isn’t sent to it.</string>
     <!-- Android 9 and newer: values-v28. -->
     <string name="settings_backup">Your map isn’t backed up on this version of Android. A new or reset phone starts with an empty map.</string>
     <string name="settings_version">Version %1$s</string>

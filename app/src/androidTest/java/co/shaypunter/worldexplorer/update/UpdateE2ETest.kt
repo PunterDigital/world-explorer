@@ -226,6 +226,8 @@ class UpdateE2ETest {
             onView(withId(R.id.btnSettings)).perform(click())
             onView(withId(R.id.versionText)).inRoot(isDialog())
                 .check(matches(withText("Version ${BuildConfig.VERSION_NAME}")))
+            onView(withId(R.id.mapSourceText)).inRoot(isDialog())
+                .check(matches(withSubstring("OpenStreetMap")))
             onView(withId(R.id.backupText)).inRoot(isDialog())
                 .check(matches(withSubstring("end-to-end encrypted")))
             onView(withId(R.id.switchUpdateChecks)).inRoot(isDialog())
