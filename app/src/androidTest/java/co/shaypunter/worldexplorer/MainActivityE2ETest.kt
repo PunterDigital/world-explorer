@@ -298,7 +298,7 @@ class MainActivityE2ETest {
         UpdatePreferences(context).autoDownload = true
         val dao = AppDatabase.get(context).exploredPointDao()
         val point = ExploredPoint(
-            latitude = 45.0, longitude = 7.0, radiusMeters = 50_000f, timestamp = 0L, startsTrail = true
+            latitude = 45.0, longitude = 7.0, radiusMeters = 10_000f, timestamp = 0L, startsTrail = true
         )
         runBlocking { dao.insertAll(listOf(point, point.copy(latitude = 46.0))) }
 
