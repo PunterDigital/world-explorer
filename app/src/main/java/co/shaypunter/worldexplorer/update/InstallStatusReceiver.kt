@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
-import android.util.Log
 import android.widget.Toast
 import androidx.core.content.IntentCompat
 import co.shaypunter.worldexplorer.R
@@ -33,7 +32,7 @@ class InstallStatusReceiver : BroadcastReceiver() {
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                 val safe = confirm?.let { installerConfirmation(context, it) }
                 if (safe == null) {
-                    Log.w(TAG, "Dropped a confirmation that doesn't open the package installer: $confirm")
+                    logUpdateProblem("Dropped a confirmation that doesn't open the package installer: $confirm")
                     Toast.makeText(context.applicationContext, R.string.update_install_failed, Toast.LENGTH_LONG).show()
                     return
                 }
@@ -41,7 +40,7 @@ class InstallStatusReceiver : BroadcastReceiver() {
             }
             InstallStatusAction.FAILED -> {
                 val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                Log.w(TAG, "Install failed: status $status, $detail")
+                logUpdateProblem("Install failed: status $status, $detail")
                 Toast.makeText(context.applicationContext, R.string.update_install_failed, Toast.LENGTH_LONG).show()
             }
             InstallStatusAction.INSTALLED, InstallStatusAction.CANCELLED -> Unit
@@ -49,8 +48,6 @@ class InstallStatusReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val TAG = "AppUpdate"
-
         private const val GRANT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or

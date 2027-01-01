@@ -53,6 +53,9 @@ jobs:
       - name: Lint, unit tests, assemble
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
 
+      - name: The release APK logs nothing about the map
+        run: node scripts/check-apk-logs.mjs app/build/outputs/apk/release/app-release.apk
+
       - name: Upload APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

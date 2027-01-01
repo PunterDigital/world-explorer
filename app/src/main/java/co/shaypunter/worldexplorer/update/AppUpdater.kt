@@ -8,7 +8,6 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
@@ -70,7 +69,10 @@ class AppUpdater(context: Context) {
             context.packageManager.getPackageInfo(context.packageName, 0)
         )
 
-    /** Fetches the latest release and its APK's signature. Blocking: call off the main thread. */
+    /**
+     * Fetches the latest release and its APK's signature. Throws when there is no usable answer, so
+     * that never looks like "up to date" (#7627). Blocking: call off the main thread.
+     */
     @Throws(IOException::class)
     fun fetchLatestRelease(): ReleaseInfo? {
         val json = get(UpdateFeed.url, "application/vnd.github+json") ?: return null
@@ -292,7 +294,7 @@ class AppUpdater(context: Context) {
         try {
             installer.abandonSession(sessionId)
         } catch (e: Exception) {
-            Log.w(TAG, "Couldn't abandon install session $sessionId", e)
+            logUpdateProblem("Couldn't abandon install session $sessionId", e)
         }
     }
 
@@ -322,7 +324,6 @@ class AppUpdater(context: Context) {
     }
 
     companion object {
-        private const val TAG = "AppUpdate"
         const val UPDATES_DIR = "updates"
 
         /** The action of the PendingIntent a PackageInstaller session reports back with. */

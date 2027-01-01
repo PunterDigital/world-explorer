@@ -149,6 +149,9 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
 - Edge-to-edge (enforced from targetSdk 35): the map draws under the system
   bars and `MainActivity.keepControlsClearOfSystemBars()` adds the bar and
   cutout insets to each chip/FAB's layout margins. A new control anchored to a
+- Release builds have no log lines (#7631): R8 removes every `Log.v/d/i/w/e`, osmdroid's included (it logs the tiles it
+  loads, which is where the phone is), so osmdroid's keep rule needs `allowoptimization`. Update problems go through
+  `logUpdateProblem` (`Log.println`), which stays. `node scripts/check-apk-logs.mjs <apk>` checks an APK; CI runs it.
   screen edge must be added there, or it ends up under the status or
   navigation bar. Bar colours come from `enableEdgeToEdge()`, not the theme.
 - `stats_initial` must stay `formatted="false"` (literal `%` trips lint).
