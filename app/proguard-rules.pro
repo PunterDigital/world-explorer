@@ -1,6 +1,5 @@
-# Keep osmdroid classes — accessed via reflection in some configurations.
-# They may be optimised, or the rule below would leave their log lines in.
--keep,allowoptimization class org.osmdroid.** { *; }
+# Keep osmdroid classes — accessed via reflection in some configurations
+-keep class org.osmdroid.** { *; }
 -dontwarn org.osmdroid.**
 
 # Room
