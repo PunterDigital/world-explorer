@@ -239,6 +239,10 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
 - The Gradle download is checked against `distributionSha256Sum` in `gradle-wrapper.properties` (#8330). A new Gradle
   version needs the new hash from `https://services.gradle.org/distributions/gradle-<version>-bin.zip.sha256`; with the old
   one every build stops at "Verification of Gradle distribution failed". A Dependabot wrapper update must change both lines.
+- Every library and plugin download is checked against `gradle/verification-metadata.xml`, and `app/gradle.lockfile` fixes the
+  versions (#7636). After any version change, a Dependabot pull request too: check the age of the new versions, run
+  `node scripts/update-checksums.mjs` (about as long as a full build), read the diff of both files and commit them. Until then the build stops at
+  "Dependency verification failed". It also stops when a known version has other contents: find out why, don't accept it.
 - Backups (`data_extraction_rules`, `backup_rules`) hold only the location DB,
   with its `-wal`/`-shm` files: Room uses WAL, so the newest points can sit in
   the `-wal` file (#5617). Prefs and update APKs aren't backed up.
