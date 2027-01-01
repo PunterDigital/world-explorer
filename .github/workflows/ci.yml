@@ -109,6 +109,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # All of the runner: with the default of 2, Android hung while it was still starting up (#8901).
+          cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           # emulator-runner runs each script line on its own, so the failure
@@ -122,7 +124,7 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb shell am force-stop com.google.android.apps.nexuslauncher
             adb shell input keyevent KEYCODE_HOME
-            ./gradlew connectedDebugAndroidTest || { mkdir -p app/build/reports/androidTests; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb logcat -d | grep -E 'FATAL|ANR in|AndroidRuntime|not responding' | tail -60; adb exec-out screencap -p > app/build/reports/androidTests/failure.png; exit 1; }
+            bash scripts/phone-tests.sh || { mkdir -p app/build/reports/androidTests; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb logcat -d | grep -E 'FATAL|ANR in|AndroidRuntime|not responding' | tail -60; adb exec-out screencap -p > app/build/reports/androidTests/failure.png; exit 1; }
             bash scripts/smoke-apk.sh app/build/outputs/apk/release/app-release.apk
 
       - name: Upload test reports

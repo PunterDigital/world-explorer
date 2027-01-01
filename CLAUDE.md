@@ -267,8 +267,12 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   so CI has to say `api-level: '37.0'`, quoted: a bare `37.0` is YAML's number 37,
   and `platforms;android-37` doesn't exist (the first CI run failed on that). The CI E2E job is
   named without the API level because it's a required check (#2711).
-- Managed-device runs flake on a cold emulator: `setMockMode` can still time
-  out after 60 s, and the 10,000-point % test can ANR. Rerun before debugging.
+- On a cold or overloaded emulator Play services hangs and sometimes all of Android
+  restarts, taking the tests with it (#8901: "ANR in com.google.android.gms.persistent",
+  "DeadSystemException", "Test failed with status -1"). So CI runs `scripts/phone-tests.sh`:
+  it waits until the emulator is calm and repeats the run only when Android itself
+  crashed (a warning on the run says so); a failed test is never repeated. In tests, send
+  fixes with `startMockLocations()` / `pushFix()`, which survive a restart of Play services.
 - Times (#7621): on each app open, points older than 30 days keep only their day (midnight UTC), for good. So nothing may
   work out trails from `timestamp`: each point has `startsTrail`, set when it's recorded (and by the 1 → 2 migration, from
   the times that were still exact). Nothing is ever deleted by itself (Shay, Dec 28). "Delete my explored map" in the
