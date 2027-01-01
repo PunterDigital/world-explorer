@@ -74,14 +74,15 @@ class AppUpdater(context: Context) {
      * that never looks like "up to date" (#7627). Blocking: call off the main thread.
      */
     @Throws(IOException::class)
-    fun fetchLatestRelease(): ReleaseInfo? {
-        val json = get(UpdateFeed.url, "application/vnd.github+json") ?: return null
+    fun fetchLatestRelease(): ReleaseInfo {
+        val json = get(UpdateFeed.url, "application/vnd.github+json")
+            ?: throw UnusableReleaseException("there is no release (HTTP 404)")
         val release = parseLatestRelease(json, allowInsecureUrls = UpdateFeed.allowInsecureUrls)
-        val signatureUrl = release?.signatureUrl ?: return release
+        val signatureUrl = release.signatureUrl ?: return release
         return release.copy(signature = get(signatureUrl, "application/octet-stream")?.trim())
     }
 
-    /** The text at [url], or null when there is nothing there (404: no release published yet). */
+    /** The text at [url], or null when there is nothing there (404). */
     @Throws(IOException::class)
     private fun get(url: String, accept: String): String? {
         val connection = URL(url).openConnection() as HttpURLConnection

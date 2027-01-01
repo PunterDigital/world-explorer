@@ -114,7 +114,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             val app = getApplication<Application>()
             val text = try {
                 val release = fetch()
-                if (release != null && isNewerVersion(release.version, installedVersion)) {
+                if (isNewerVersion(release.version, installedVersion)) {
                     app.getString(R.string.update_check_found, release.version)
                 } else {
                     app.getString(R.string.update_check_up_to_date, installedVersion)
@@ -238,7 +238,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private suspend fun fetch(): ReleaseInfo? {
+    /** On a failure the release found earlier stays offered, and the next launch asks again. */
+    private suspend fun fetch(): ReleaseInfo {
         val release = withContext(Dispatchers.IO) { updater.fetchLatestRelease() }
         prefs.latestRelease = release
         prefs.lastCheckAt = System.currentTimeMillis()

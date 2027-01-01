@@ -86,6 +86,9 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
   (`tapDuringBackgroundDownload`). An automatic download that fails, is
   rejected or is cancelled records `autoDownloadSkippedVersion`, so that
   version is only retried by a tap (no loop over a bad release).
+- An answer without a usable release (404, bad JSON, no APK, a refused link) throws `UnusableReleaseException` (#7627): the
+  settings say the check failed, a release found earlier stays offered, and the next launch asks again. Only a readable
+  release that isn't newer is "up to date".
 - Installs go through a `PackageInstaller` session (`installWithSession`), not
   `ACTION_VIEW`, so World Explorer becomes the installer of record. On Android
   12+ the session asks for `USER_ACTION_NOT_REQUIRED`: the first update still
@@ -146,12 +149,12 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11"
 
 ## Quirks
 
-- Edge-to-edge (enforced from targetSdk 35): the map draws under the system
-  bars and `MainActivity.keepControlsClearOfSystemBars()` adds the bar and
-  cutout insets to each chip/FAB's layout margins. A new control anchored to a
 - Release builds have no log lines (#7631): R8 removes every `Log.v/d/i/w/e`, osmdroid's included (it logs the tiles it
   loads, which is where the phone is), so osmdroid's keep rule needs `allowoptimization`. Update problems go through
   `logUpdateProblem` (`Log.println`), which stays. `node scripts/check-apk-logs.mjs <apk>` checks an APK; CI runs it.
+- Edge-to-edge (enforced from targetSdk 35): the map draws under the system
+  bars and `MainActivity.keepControlsClearOfSystemBars()` adds the bar and
+  cutout insets to each chip/FAB's layout margins. A new control anchored to a
   screen edge must be added there, or it ends up under the status or
   navigation bar. Bar colours come from `enableEdgeToEdge()`, not the theme.
 - `stats_initial` must stay `formatted="false"` (literal `%` trips lint).

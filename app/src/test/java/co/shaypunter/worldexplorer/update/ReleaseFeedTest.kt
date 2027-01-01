@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,6 +84,11 @@ class ReleaseFeedTest {
         }
     """.trimIndent()
 
+    /** An answer that can't be used is an error, not "no newer version" (#7627). */
+    private fun assertUnusable(read: () -> ReleaseInfo) {
+        assertThrows(UnusableReleaseException::class.java) { read() }
+    }
+
     @Test
     fun parsesGitHubsLatestReleaseJson() {
         val release = parseLatestRelease(feed())
@@ -100,27 +106,27 @@ class ReleaseFeedTest {
 
     @Test
     fun digestIsOptional() {
-        assertNull(parseLatestRelease(feed(digest = "null"))!!.sha256)
+        assertNull(parseLatestRelease(feed(digest = "null")).sha256)
     }
 
     @Test
     fun ignoresDraftsPrereleasesAndNonVersionTags() {
-        assertNull(parseLatestRelease(feed(draft = true)))
-        assertNull(parseLatestRelease(feed(prerelease = true)))
-        assertNull(parseLatestRelease(feed(tag = "nightly")))
+        assertUnusable { parseLatestRelease(feed(draft = true)) }
+        assertUnusable { parseLatestRelease(feed(prerelease = true)) }
+        assertUnusable { parseLatestRelease(feed(tag = "nightly")) }
     }
 
     @Test
     fun plainHttpApkLinksOnlyWhenAllowed() {
         val http = feed(url = "http://127.0.0.1:8080/WorldExplorer-v0.5.0.apk")
-        assertNull(parseLatestRelease(http))
-        assertEquals("http://127.0.0.1:8080/WorldExplorer-v0.5.0.apk", parseLatestRelease(http, allowInsecureUrls = true)?.apkUrl)
-        assertNull(parseLatestRelease(feed(url = "file:///sdcard/evil.apk"), allowInsecureUrls = true))
+        assertUnusable { parseLatestRelease(http) }
+        assertEquals("http://127.0.0.1:8080/WorldExplorer-v0.5.0.apk", parseLatestRelease(http, allowInsecureUrls = true).apkUrl)
+        assertUnusable { parseLatestRelease(feed(url = "file:///sdcard/evil.apk"), allowInsecureUrls = true) }
     }
 
     @Test
     fun apkLinkMustBeOnGitHub() {
-        assertNull(parseLatestRelease(feed(url = "https://evil.example/WorldExplorer-v0.5.0.apk")))
+        assertUnusable { parseLatestRelease(feed(url = "https://evil.example/WorldExplorer-v0.5.0.apk")) }
         assertNotNull(parseLatestRelease(feed()))
     }
 
@@ -152,9 +158,9 @@ class ReleaseFeedTest {
 
     @Test
     fun garbageIsNotARelease() {
-        assertNull(parseLatestRelease(""))
-        assertNull(parseLatestRelease("<html>rate limited</html>"))
-        assertNull(parseLatestRelease("""{"message": "Not Found"}"""))
-        assertNull(parseLatestRelease("""{"tag_name": "v1.0.0", "assets": []}"""))
+        assertUnusable { parseLatestRelease("") }
+        assertUnusable { parseLatestRelease("<html>rate limited</html>") }
+        assertUnusable { parseLatestRelease("""{"message": "Not Found"}""") }
+        assertUnusable { parseLatestRelease("""{"tag_name": "v1.0.0", "assets": []}""") }
     }
 }
