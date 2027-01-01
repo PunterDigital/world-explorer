@@ -54,6 +54,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.osmdroid.tileprovider.modules.SqlTileWriter
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.MapTileIndex
 
 /**
  * Smoke test of the core flow: launch with location granted, tracking starts
@@ -325,7 +328,7 @@ class MainActivityE2ETest {
         }
     }
 
-    /** What goes and what stays (#7621): the points and the last place go, every setting stays. */
+    /** What goes and what stays (#7621, #8754): the points, the last place and the map images go, every setting stays. */
     @Test
     fun deletingTheMapAsksFirstAndKeepsTheSettings() {
         val prefs = TrackingPreferences(context)
@@ -338,6 +341,12 @@ class MainActivityE2ETest {
             latitude = 45.0, longitude = 7.0, radiusMeters = 10_000f, timestamp = 0L, startsTrail = true
         )
         runBlocking { dao.insertAll(listOf(point, point.copy(latitude = 46.0))) }
+        // A saved map image of a place that isn't on screen, so the map can't fetch it again meanwhile.
+        val images = SqlTileWriter()
+        val image = MapTileIndex.getTileIndex(19, 1, 1)
+        val source = TileSourceFactory.MAPNIK
+        val expires = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(7)
+        assertTrue(images.saveFile(source, image, byteArrayOf(1, 2, 3).inputStream(), expires))
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun shown(): String {
@@ -354,11 +363,13 @@ class MainActivityE2ETest {
             onView(withText(R.string.delete_map_keep)).inRoot(isDialog()).perform(click())
             assertEquals(2, runBlocking { dao.getAll() }.size)
             assertNotNull(prefs.lastFix)
+            assertTrue(images.exists(source, image))
 
             onView(withId(R.id.btnSettings)).perform(click())
             onView(withId(R.id.btnDeleteMap)).inRoot(isDialog()).perform(scrollTo(), click())
             onView(withText(R.string.delete_map_confirm)).inRoot(isDialog()).perform(click())
             waitUntil("the map to empty") { shown().startsWith("00.00000%") }
+            waitUntil("the saved map images to go") { !images.exists(source, image) }
         }
         assertEquals(emptyList<ExploredPoint>(), runBlocking { dao.getAll() })
         assertNull(prefs.lastFix)

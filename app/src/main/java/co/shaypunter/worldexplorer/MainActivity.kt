@@ -332,8 +332,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    viewModel.mapDeleted.collect { deleted ->
-                        val text = if (deleted) R.string.delete_map_done else R.string.delete_map_failed
+                    viewModel.mapDeleted.collect { text ->
                         Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
                     }
                 }
