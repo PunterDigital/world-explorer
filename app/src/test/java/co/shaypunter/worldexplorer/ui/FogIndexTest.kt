@@ -125,6 +125,6 @@ class FogIndexTest {
         (1..n).map { id ->
             val lat = if (spread >= 1.0) random.nextDouble(-80.0, 80.0) else 51.5 + (random.nextDouble() - 0.5) * 180 * spread
             val lon = if (spread >= 1.0) random.nextDouble(-180.0, 180.0) else -0.12 + (random.nextDouble() - 0.5) * 360 * spread
-            ExploredPoint(id = id.toLong(), latitude = lat, longitude = lon, radiusMeters = 200f, timestamp = id * 1_000L)
+            ExploredPoint(id = id.toLong(), latitude = lat, longitude = lon, radiusMeters = 200f, timestamp = id * 1_000L, startsTrail = id == 1)
         }
 }

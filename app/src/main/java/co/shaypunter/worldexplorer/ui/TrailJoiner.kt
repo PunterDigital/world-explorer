@@ -10,8 +10,9 @@ import kotlin.math.floor
  * Joins the recorded points into the trails the fog overlay draws (#6140).
  * Only for drawing: nothing here is stored, so it works for old trails too.
  *
- * Two points recorded one after the other are joined when they're close in
- * time ([GapFiller.MAX_TIME_MS]) and distance ([MAX_JOIN_M]). Joined points
+ * Two points recorded one after the other are joined when the second didn't
+ * start a new trail ([ExploredPoint.startsTrail]) and they're close together
+ * ([MAX_JOIN_M]). Joined points
  * more than [STEP_M] apart get filler points in between, so the trail holds
  * together when it's drawn as dots. Close up it's drawn as strokes from one
  * recorded point to the one before it, and the fillers aren't used.
@@ -100,7 +101,7 @@ object TrailJoiner {
 
     /** Steps from [a] to [b], or 0 when they aren't the same trail. */
     private fun stepsBetween(a: ExploredPoint, b: ExploredPoint): Int {
-        if (b.timestamp - a.timestamp !in 0..GapFiller.MAX_TIME_MS) return 0
+        if (b.startsTrail) return 0
         if (a.radiusMeters != b.radiusMeters) return 0
         val meters = haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude)
         if (meters > MAX_JOIN_M) return 0

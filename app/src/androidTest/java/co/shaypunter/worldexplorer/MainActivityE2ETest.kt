@@ -18,12 +18,16 @@ import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.Visibility
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withEffectiveVisibility
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withSubstring
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import co.shaypunter.worldexplorer.data.AppDatabase
 import co.shaypunter.worldexplorer.data.ExploredArea
@@ -40,8 +44,11 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -259,7 +266,8 @@ class MainActivityE2ETest {
                     latitude = 45.0 + row * 300.0 / 111_320.0,
                     longitude = 7.0 + col * 300.0 / (111_320.0 * Math.cos(Math.toRadians(45.0))),
                     radiusMeters = LocationTrackingService.UNLOCK_RADIUS_METERS,
-                    timestamp = 0L
+                    timestamp = 0L,
+                    startsTrail = true
                 )
             }
         }
@@ -278,6 +286,53 @@ class MainActivityE2ETest {
                 shown.startsWith(expected)
             }
         }
+    }
+
+    /** What goes and what stays (#7621): the points and the last place go, every setting stays. */
+    @Test
+    fun deletingTheMapAsksFirstAndKeepsTheSettings() {
+        val prefs = TrackingPreferences(context)
+        prefs.pausedByUser = true // no new fix while this runs
+        prefs.setLastFix(45.0, 7.0, 1_700_000_000_000L)
+        prefs.smoothedUpToId = 1L
+        UpdatePreferences(context).autoDownload = true
+        val dao = AppDatabase.get(context).exploredPointDao()
+        val point = ExploredPoint(
+            latitude = 45.0, longitude = 7.0, radiusMeters = 50_000f, timestamp = 0L, startsTrail = true
+        )
+        runBlocking { dao.insertAll(listOf(point, point.copy(latitude = 46.0))) }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun shown(): String {
+                var text = ""
+                scenario.onActivity { text = it.findViewById<TextView>(R.id.statsText).text.toString() }
+                return text
+            }
+            waitUntil("the map to load") { shown().startsWith("00.0") && !shown().startsWith("00.00000%") }
+
+            // "Keep my map" changes nothing.
+            onView(withId(R.id.btnSettings)).perform(click())
+            onView(withId(R.id.btnDeleteMap)).inRoot(isDialog()).perform(scrollTo(), click())
+            onView(withText(R.string.delete_map_message)).inRoot(isDialog()).check(matches(isDisplayed()))
+            onView(withText(R.string.delete_map_keep)).inRoot(isDialog()).perform(click())
+            assertEquals(2, runBlocking { dao.getAll() }.size)
+            assertNotNull(prefs.lastFix)
+
+            onView(withId(R.id.btnSettings)).perform(click())
+            onView(withId(R.id.btnDeleteMap)).inRoot(isDialog()).perform(scrollTo(), click())
+            onView(withText(R.string.delete_map_confirm)).inRoot(isDialog()).perform(click())
+            waitUntil("the map to empty") { shown().startsWith("00.00000%") }
+        }
+        assertEquals(emptyList<ExploredPoint>(), runBlocking { dao.getAll() })
+        assertNull(prefs.lastFix)
+        // The write-ahead log next to the database is emptied too.
+        assertEquals(0L, context.getDatabasePath("world-explorer.db-wal").length())
+
+        assertTrue(prefs.pausedByUser)
+        assertTrue(prefs.backgroundLocationPrompted)
+        assertTrue(prefs.batteryOptPrompted)
+        assertTrue(UpdatePreferences(context).autoDownload)
+        assertFalse(UpdatePreferences(context).checksEnabled)
     }
 
     @Test

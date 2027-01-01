@@ -13,9 +13,25 @@ interface ExploredPointDao {
     @Query("SELECT * FROM explored_points ORDER BY id ASC")
     suspend fun getAll(): List<ExploredPoint>
 
-    /** Points recorded after [afterId], in recording order. */
-    @Query("SELECT * FROM explored_points WHERE id > :afterId ORDER BY id ASC")
-    suspend fun getAfter(afterId: Long): List<ExploredPoint>
+    /** The point [id] and everything recorded after it, in recording order. */
+    @Query("SELECT * FROM explored_points WHERE id >= :id ORDER BY id ASC")
+    suspend fun getFrom(id: Long): List<ExploredPoint>
+
+    /** When the newest point was recorded, null when there are none. */
+    @Query("SELECT timestamp FROM explored_points ORDER BY id DESC LIMIT 1")
+    suspend fun newestTimestamp(): Long?
+
+    /** Keeps only the day (midnight UTC) of points recorded before [cutoff]. Returns how many changed. */
+    @Query(
+        """
+        UPDATE explored_points SET timestamp = timestamp - timestamp % $DAY_MS
+        WHERE timestamp < :cutoff AND timestamp % $DAY_MS != 0
+        """
+    )
+    suspend fun keepOnlyTheDayBefore(cutoff: Long): Int
+
+    @Query("DELETE FROM explored_points")
+    suspend fun deleteAll()
 
     /**
      * Points after [watermark] plus the [context] points just before it (or

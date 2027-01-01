@@ -1,6 +1,7 @@
 package co.shaypunter.worldexplorer
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import co.shaypunter.worldexplorer.data.AppDatabase
@@ -11,12 +12,14 @@ import co.shaypunter.worldexplorer.data.TrackingPreferences
 import co.shaypunter.worldexplorer.ui.FogIndexBuilder
 import co.shaypunter.worldexplorer.ui.FogScene
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,9 +29,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * One-shot cleanup that flattens GPS-noise bumps in points recorded since
-     * the last pass. Each point is smoothed at most once. It's the only thing
-     * that changes existing rows, so it runs before the point list is first
-     * read: after that the list only gets new rows appended (#5676).
+     * the last pass. Each point is smoothed at most once. Then old points lose
+     * their time of day (#7621). Only these two change existing rows, so they
+     * run before the point list is first read: after that the list only gets
+     * new rows appended (#5676).
      */
     private val smoothing = viewModelScope.launch(Dispatchers.IO) {
         val prefs = TrackingPreferences(getApplication())
@@ -40,6 +44,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.maxId()
         } else {
             repository.smoothTrail(watermark)
+        }
+        repository.forgetOldTimes(System.currentTimeMillis())
+    }
+
+    private val _mapDeleted = Channel<Boolean>(Channel.BUFFERED)
+
+    /** Whether deleting the map worked, once per [deleteExploredMap]. */
+    val mapDeleted = _mapDeleted.receiveAsFlow()
+
+    /** Deletes every explored point and the last known place. Settings and tracking stay as they are. */
+    fun deleteExploredMap() {
+        // Before the points, or the next fix would draw a line from there.
+        TrackingPreferences(getApplication()).clearLastFix()
+        viewModelScope.launch(Dispatchers.IO) {
+            smoothing.join()
+            val deleted = try {
+                repository.deleteAll()
+                true
+            } catch (e: SQLiteException) {
+                false
+            }
+            _mapDeleted.send(deleted)
         }
     }
 

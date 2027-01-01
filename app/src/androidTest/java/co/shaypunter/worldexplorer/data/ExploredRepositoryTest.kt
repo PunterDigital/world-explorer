@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.room.InvalidationTracker
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import co.shaypunter.worldexplorer.location.GapFiller
@@ -98,7 +99,7 @@ class ExploredRepositoryTest {
         for (i in 0..6) {
             val north = if (i == 3) 8.0 / 111_320.0 else 0.0
             dao.insert(ExploredPoint(latitude = 51.5 + north, longitude = -0.12 + i * 0.00072,
-                radiusMeters = 200f, timestamp = i * 1_000L))
+                radiusMeters = 200f, timestamp = i * 1_000L, startsTrail = i == 0))
         }
         assertEquals(7L, repository.maxId())
 
@@ -238,6 +239,53 @@ class ExploredRepositoryTest {
         collector.cancel()
     }
 
+    @Test
+    fun pointsKnowWhetherTheyStartATrail() = runTest {
+        repository.recordAllIfNew(listOf(51.50 to -0.12, 51.51 to -0.12), 200f, 1_000L)
+        repository.recordIfNew(51.52, -0.12, 200f, 1_000L + MAX_TRAIL_GAP_MS)
+        repository.recordIfNew(51.53, -0.12, 200f, 1_001L + 2 * MAX_TRAIL_GAP_MS)
+        repository.recordIfNew(51.54, -0.12, 200f, 5L)
+        val starts = db.exploredPointDao().getAll().map { it.startsTrail }
+        assertEquals(listOf(true, false, false, true, true), starts)
+    }
+
+    @Test
+    fun onlyPointsOlderThanThirtyDaysLoseTheirTime() = runTest {
+        val dao = db.exploredPointDao()
+        val now = 1_800_000_000_000L
+        val cutoff = now - EXACT_TIME_MS
+        val times = listOf(cutoff - 400 * DAY_MS, cutoff - 1, cutoff, now)
+        dao.insertAll(times.mapIndexed { i, t ->
+            ExploredPoint(latitude = 51.5 + i, longitude = -0.12, radiusMeters = 200f, timestamp = t, startsTrail = true)
+        })
+        val before = dao.getAll()
+
+        assertEquals(2, repository.forgetOldTimes(now))
+        assertEquals("already done", 0, repository.forgetOldTimes(now))
+
+        val after = dao.getAll()
+        assertEquals(before.map { it.copy(timestamp = 0) }, after.map { it.copy(timestamp = 0) })
+        val midnight = { t: Long -> t - t % DAY_MS }
+        assertEquals(listOf(midnight(times[0]), midnight(times[1]), cutoff, now), after.map { it.timestamp })
+    }
+
+    @Test
+    fun aPointRecordedRightAfterDeletingIsTheOnlyOneLeft(): Unit = runBlocking {
+        seedTrail(5)
+        val lists = Channel<List<ExploredPoint>>(Channel.UNLIMITED)
+        val collector = launch(Dispatchers.IO) { repository.pointsFeed().flow().collect { lists.send(it) } }
+        assertEquals(5, withTimeout(30_000) { lists.receive() }.size)
+        // In one transaction, so the list never sees the empty table.
+        db.withTransaction {
+            db.exploredPointDao().deleteAll()
+            repository.recordIfNew(1.0, 1.0, 200f, 9_999_999L)
+        }
+        val list = withTimeout(30_000) { lists.receive() }
+        assertEquals(listOf(1.0), list.map { it.latitude })
+        assertTrue(list.single().startsTrail)
+        collector.cancel()
+    }
+
     // --- helpers -------------------------------------------------------------
 
     /** A trail heading east, ~50 m and 1 s apart, every third point bumped north, in one insert. */
@@ -249,7 +297,8 @@ class ExploredRepositoryTest {
                     latitude = 51.5 + north,
                     longitude = -0.12 + i * 0.00072,
                     radiusMeters = 200f,
-                    timestamp = i * 1_000L
+                    timestamp = i * 1_000L,
+                    startsTrail = i == 0
                 )
             }
         )

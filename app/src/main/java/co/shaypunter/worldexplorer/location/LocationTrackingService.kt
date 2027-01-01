@@ -79,6 +79,11 @@ class LocationTrackingService : LifecycleService() {
             // hand off to IO, then advance both the in-memory cache and the
             // persisted copy so a service restart between this callback and
             // the next still has a starting point.
+            if (prefs.lastFix == null) {
+                // First fix, or the map was deleted: don't draw a line from a place that's gone.
+                lastFixLat = null
+                lastFixLon = null
+            }
             val prevLat = lastFixLat
             val prevLon = lastFixLon
             val prevTs = lastFixTimestamp

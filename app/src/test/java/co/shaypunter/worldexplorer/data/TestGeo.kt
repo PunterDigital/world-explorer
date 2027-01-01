@@ -20,3 +20,7 @@ internal fun destination(
             atan2(sin(theta) * sin(d) * cos(phi1), cos(d) - sin(phi1) * sin(phi2))
     return Math.toDegrees(phi2) to wrapLongitude(Math.toDegrees(lambda2))
 }
+
+/** The points the way the app saves them: each knows whether it starts a trail, from the exact times. */
+internal fun List<ExploredPoint>.withTrailStarts(): List<ExploredPoint> =
+    mapIndexed { i, p -> p.copy(startsTrail = startsTrail(getOrNull(i - 1)?.timestamp, p.timestamp)) }
