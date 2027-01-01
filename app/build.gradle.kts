@@ -9,6 +9,11 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+// Every version is fixed in gradle.lockfile, libraries of libraries included (#7636).
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 android {
     namespace = "co.shaypunter.worldexplorer"
     compileSdk = 37

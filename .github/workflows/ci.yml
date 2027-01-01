@@ -48,7 +48,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Test the signing script and the workflow rules
-        run: node --test scripts/sign-update.test.mjs scripts/workflows.test.mjs
+        run: node --test scripts/sign-update.test.mjs scripts/workflows.test.mjs scripts/update-checksums.test.mjs
 
       - name: Lint, unit tests, assemble
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
